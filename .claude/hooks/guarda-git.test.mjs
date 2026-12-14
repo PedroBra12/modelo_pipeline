@@ -497,6 +497,32 @@ const ajustes = {
       'git --no-pager diff -G hooksPath',
     ],
   },
+  '2b o -c que não roda programa vale no git que lê (14/12)': {
+    bloqueia: [
+      'git -c core.hooksPath=/dev/null push',
+      'git -c core.hooksPath=/dev/null push origin pr/x',
+      'git -c core.hooksPath=/dev/null commit -m x',
+      'git -c core.hooksPath=/dev/null grep -n NODE_OPTIONS',
+      'git -c core.hooksPath=/dev/null config core.hooksPath outro',
+      'git -c core.hooksPath=/dev/null -c core.pager=sh log -S NODE_OPTIONS',
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor=./x.sh log',
+      'git -c core.fsmonitor=./x.sh log -S hooksPath',
+      'git -c core.hooksPath=/dev/null -c diff.x.textconv=./x.sh show HEAD',
+      'git -c core.hooksPath=/dev/null cat-file --textconv HEAD:a.txt',
+      'git -c core.hooksPath=/dev/null cat-file --filters HEAD:a.txt',
+      'git -c core.hooksPath=/dev/null -c include.path=/tmp/x log',
+      'git --config-env=core.hooksPath=VAR log',
+    ],
+    libera: [
+      'git -c core.hooksPath=/dev/null log --oneline -3',
+      'git -c "core.hooksPath=/dev/null" show HEAD',
+      'git -c core.hooksPath=/dev/null diff HEAD~1 -G hooksPath',
+      'git -c core.hooksPath=/dev/null blame HEAD -- a.txt',
+      'git -c core.hooksPath=/dev/null cat-file -p HEAD',
+      'git --no-pager --attr-source=HEAD -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.multiPackIndex=false -c core.attributesFile=/dev/null -c log.follow=false -c log.showSignature=false log --format=%h -- a.txt',
+      'git -c color.ui=false log -S NODE_OPTIONS',
+    ],
+  },
   '3 a máscara da mensagem do commit': {
     bloqueia: [
       'python x.py git commit -m "NODE_OPTIONS=x"',

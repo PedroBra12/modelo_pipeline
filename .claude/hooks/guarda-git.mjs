@@ -91,6 +91,20 @@ const SO_LE = new Set(['grep', 'rg', 'cat', 'echo', 'printenv', 'select-string',
 const RG_EXECUTA = /(^|\s)--(pre|hostname-bin)/i;
 const SO_TIRA = new Set(['unset', 'remove-item']);
 const GIT_QUE_LE = new Set(['grep', 'log', 'show', 'diff']);
+// O -c que o git de leitura aceita (14/12): log, show, diff, blame e cat-file não rodam hook, então o core.hooksPath não desvia nada
+// neles. Só as chaves que não rodam programa nem trazem configuração de fora; o core.fsmonitor só desligado (com valor, ele roda o
+// programa). O core.pager, o diff.<x>.textconv, o include e o resto seguem negados, e o --config-env também.
+const GIT_LE_COM_C = new Set(['log', 'show', 'diff', 'blame', 'cat-file']);
+const C_DE_LEITURA = /^(core\.(hookspath|multipackindex|attributesfile|quotepath|abbrev)|log\.[a-z]+|color\.[a-z.]+|blame\.[a-z]+|i18n\.[a-z]+|diff\.(renames|noprefix|algorithm|context|mnemonicprefix|relative|suppressblankempty))(=|$)|^core\.fsmonitor(=(false|0|no|off)?)?$/i;
+const semAspas = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
+/** As opções globais só trazem -c de leitura (ou nenhum -c), sem --config-env, num subcomando que lê. */
+function cSoDeLeitura(globais, sub) {
+  for (let k = 0; k < globais.length; k++) {
+    if (globais[k].startsWith('--config-env')) return false;
+    if (globais[k] === '-c' && !(GIT_LE_COM_C.has(sub) && C_DE_LEITURA.test(semAspas(globais[k + 1] ?? '')))) return false;
+  }
+  return true;
+}
 const SEGMENTO_DO_AMBIENTE = /\r?\n|&&|\|\||[;|]|(?<![>&<])&(?![>&])/;
 const UNIDADE_DO_AMBIENTE = /\r?\n|&&|\|\||;|(?<![>&<])&(?![>&])/;
 // xargs grep/rg só lê; qualquer outro xargs executa o que recebe e fica na lista dos shells
@@ -129,10 +143,11 @@ function partesDoGit(segmento) {
 }
 // o git aceita o prefixo de uma opção longa (--ext-d é --ext-diff)
 const prefixoDe = (token, opcao) => token.startsWith('--') && token.length > 2 && opcao.startsWith(token.slice(2).split('=')[0]);
-/** git grep|log|show|diff que só lê: sem configuração por -c nem --config-env, sem programa (--ext-diff, -O) e sem gravar (--output). */
+/** git grep|log|show|diff|blame|cat-file que só lê: só o -c de leitura (`cSoDeLeitura`), sem programa (--ext-diff, -O, --textconv) e sem gravar (--output). */
 function gitSoLe(segmento) {
   const { globais, sub, depois } = partesDoGit(segmento);
-  if (!GIT_QUE_LE.has(sub) || globais.some((t) => t === '-c' || t.startsWith('--config-env'))) return false;
+  if (!(GIT_QUE_LE.has(sub) || GIT_LE_COM_C.has(sub)) || !cSoDeLeitura(globais, sub)) return false;
+  if (sub === 'cat-file' && depois.some((t) => prefixoDe(t, 'textconv') || prefixoDe(t, 'filters'))) return false;
   return !depois.some((t) => /^-O/.test(t) || prefixoDe(t, 'ext-diff') || prefixoDe(t, 'open-files-in-pager') || prefixoDe(t, 'output') || /^--output/.test(t));
 }
 const gravaEmArquivo = (unidade) => {
@@ -210,16 +225,20 @@ function motivoDoPush(args) {
 function analisarGit(resto, repo) {
   let j = 0;
   let trocaLugar = false;
+  let pulaConferencia = false;
   while (j < resto.length && resto[j].startsWith('-')) {
     const t = resto[j];
     const valor = /^(-c|--config-env)$/.test(t) ? (resto[j + 1] ?? '') : t.startsWith('--config-env=') ? t.slice(13) : null;
-    if (valor !== null && PULA_CONFERENCIA.test(valor)) return nega('git -c core.hooksPath');
+    pulaConferencia ||= valor !== null && PULA_CONFERENCIA.test(valor);
     if (valor !== null && DESVIA_REMOTO.test(valor)) return nega('git -c do remoto, de apelido ou de include');
     trocaLugar ||= GIT_LUGAR.test(t);
     j += GIT_OPCOES_COM_VALOR.has(t) ? 2 : 1;
   }
   const sub = resto[j];
   const args = resto.slice(j + 1);
+  // o -c core.hooksPath só passa no git que lê, com todo -c de leitura (14/12); o push, o commit e o resto seguem negados
+  const leituraComC = sub !== undefined && cSoDeLeitura(resto.slice(0, j), sub) && !(sub === 'cat-file' && args.some((t) => prefixoDe(t, 'textconv') || prefixoDe(t, 'filters')));
+  if (pulaConferencia && !leituraComC) return nega('git -c core.hooksPath');
   if (sub !== undefined && GIT_PROIBIDOS.has(sub)) return nega(`git ${sub}`);
   if (sub === 'push') {
     const motivo = motivoDoPush(args) ?? (trocaLugar ? 'git push em outra pasta (-C, --git-dir, --work-tree)' : null);
