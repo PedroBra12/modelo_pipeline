@@ -65,6 +65,19 @@ test('sem package.json: o commit que toca .claude/ com um teste vermelho é recu
   });
 });
 
+test('a saída curta (14/12): no verde só o caminho da saída inteira e os totais; PIPELINE_TESTES_COMPLETO=1 volta à saída inteira na tela', () => {
+  com(projeto(), ({ commit }) => {
+    const r = commit('.claude/hooks/x.test.mjs', TESTE_VERDE);
+    assert.equal(r.ok, true, r.saida);
+    assert.match(r.saida, /saída inteira: .*pipeline-testes-.*\.log e .*-stderr\.log\ntests 1, pass 1, fail 0, skipped 0, cancelled 0, duração /);
+    assert.doesNotMatch(r.saida, /✔ ok/);
+    const c = commit('CLAUDE.md', '# x\n', { env: { PIPELINE_TESTES_COMPLETO: '1' } });
+    assert.equal(c.ok, true, c.saida);
+    assert.match(c.saida, /✔ ok/);
+    assert.doesNotMatch(c.saida, /saída inteira:/);
+  });
+});
+
 test('sem package.json: com os testes verdes o commit que toca .claude/ passa', () => {
   com(projeto(), ({ commit }) => {
     const r = commit('.claude/hooks/x.test.mjs', TESTE_VERDE);

@@ -4,6 +4,9 @@ unset NODE_OPTIONS  # o ambiente do comando não escolhe o que o node carrega de
 # quando o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md (as fontes do desenvolvedor.md), pelos testes do pipeline
 # (D2: o que muda a regra do pipeline tem de passar nos testes dela).
 # Os testes são sempre o node --test sobre .claude/hooks/*.test.mjs: um commit podia trocar o script do package.json.
+# A saída é a curta (14/12): na tela, o caminho da saída inteira, o que falhou e os totais (o reporter-curto.mjs); o spec e o stderr
+# vão para dois arquivos em $TMPDIR. O node --test roda aqui, não por script, e o código de saída é o dele. PIPELINE_TESTES_COMPLETO=1,
+# ou o projeto sem o reporter-curto.mjs, volta à saída inteira na tela.
 # O .claude/agents/desenvolvedor.md só se commita no checkout do orquestrador, não num worktree de agente (o topo do repositório dentro
 # de .claude/worktrees/, D8): o agente de código roda num worktree e não muda o texto que o guia. Outro worktree ligado passa.
 # Ligado por: git config core.hooksPath .claude/hooks/git
@@ -25,5 +28,15 @@ if git diff --cached --name-only | grep -qE '^(\.claude/|CLAUDE\.md$|docs/arquit
   unset NODE_TEST_CONTEXT                  # num commit feito de dentro de um teste, o node --test se acharia recursivo e não rodaria nada
   set -- .claude/hooks/*.test.mjs
   [ -e "$1" ] || { echo "Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e não há testes do pipeline em .claude/hooks/*.test.mjs." >&2; exit 1; }
-  node --test "$@" >&2 || { echo "Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e os testes do pipeline (node --test) falharam." >&2; exit 1; }
+  recusa='Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e os testes do pipeline (node --test) falharam.'
+  if [ "${PIPELINE_TESTES_COMPLETO:-}" = 1 ] || [ ! -f .claude/hooks/reporter-curto.mjs ]; then
+    node --test "$@" >&2 || { echo "$recusa" >&2; exit 1; }
+  else
+    node .claude/hooks/testes-pipeline.mjs --limpar 2>/dev/null  # cortesia: os arquivos de mais de 1 dia saem
+    base="${TMPDIR:-/tmp}"; base="${base%/}/pipeline-testes-$$-$(date -u +%Y%m%dT%H%M%S000Z)"
+    echo "saída inteira: $base.log e $base-stderr.log" >&2
+    node --test --test-reporter=spec --test-reporter-destination="$base.log" \
+      --test-reporter=./.claude/hooks/reporter-curto.mjs --test-reporter-destination=stdout "$@" >&2 2>"$base-stderr.log" \
+      || { echo "$recusa A saída inteira está em $base.log." >&2; exit 1; }
+  fi
 fi
