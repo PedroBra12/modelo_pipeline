@@ -55,7 +55,12 @@ const AMBIENTE = /(^|\W)(GIT|GH)_\w*\s*\+?=/i; // GIT_DIR, GIT_CONFIG_*, GH_REPO
 const NOME_DE_AMBIENTE = /\b(?:GIT_CONFIG\w*|NODE_OPTIONS)\b/i;
 const NOME_DE_ARQUIVO = /\.git[\\/](?:config|hooks)\b|config\.worktree/i;
 const NOME_DO_HOOKSPATH = /hookspath/i;
-const menciona = (texto) => NOME_DE_AMBIENTE.test(texto) || NOME_DE_ARQUIVO.test(texto) || NOME_DO_HOOKSPATH.test(texto);
+// O shell junta o que a aspa vazia e a barra partem (core.hook''sPath, --no-ver\ify, NODE_OPT""IONS): os nomes se conferem também juntos (14/12).
+// Na palavra de 2 caracteres ou menos, a aspa vazia é o valor ("" de core.hooksPath ""), e fica.
+const juntarPalavra = (t) => (t.length > 2 ? t.replace(/''|""|\\/g, '') : t);
+const juntarTexto = (t) => t.replace(/(?<=\S)(?:''|"")|(?:''|"")(?=\S)/g, '').replace(/\\(?!\n)/g, '');
+const mencionaCru = (texto) => NOME_DE_AMBIENTE.test(texto) || NOME_DE_ARQUIVO.test(texto) || NOME_DO_HOOKSPATH.test(texto);
+const menciona = (texto) => mencionaCru(texto) || mencionaCru(juntarTexto(texto)); // o cru pega o .git\config do Windows; o juntado, o nome partido
 // D8.7 e D11: com agent_id (o subagente), a pasta de agentes, o pipeline.json, os settings*.json e `.claude/estado/` entram na mesma regra invertida: toda menção fora de um segmento que só lê nega.
 // `.claude/agents` sem diferença de caixa, com `./`, `//` ou `\` no meio; e, com `.claude` em outro ponto do comando (cd .claude, -C .claude),
 // o `agents` solto como caminho (`agents/x.md`). O `agents/` no meio de outro caminho (apps/agents/) não conta.
@@ -99,9 +104,12 @@ const C_DE_LEITURA = /^(core\.(hookspath|multipackindex|attributesfile|quotepath
 const semAspas = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
 // Com -c, só estas globais ao lado: uma opção que o git venha a criar com valor separado deslocaria o subcomando (14/12)
 const GLOBAL_AO_LADO_DO_C = (t) => t === '--no-pager' || t === '-P' || t.startsWith('--attr-source=');
+// A expansão do shell (variável, crase, glob, chave, til) pode virar várias palavras e deslocar o subcomando: com -c, nenhuma nas globais nem no subcomando (14/12)
+const EXPANDE = /[$\x60*?[{~]/;
 /** As opções globais só trazem -c de leitura (ou nenhum -c), sem --config-env, num subcomando que lê; com -c, nenhuma outra global fora de GLOBAL_AO_LADO_DO_C. */
 function cSoDeLeitura(globais, sub) {
   const temC = globais.includes('-c');
+  if (temC && (EXPANDE.test(sub ?? '') || globais.some((t) => EXPANDE.test(t)))) return false;
   for (let k = 0; k < globais.length; k++) {
     if (globais[k].startsWith('--config-env')) return false;
     if (globais[k] === '-c') {
@@ -140,7 +148,7 @@ function primeiroPrograma(segmento) {
 }
 /** As opções globais do git, o subcomando e o que vem depois dele. */
 function partesDoGit(segmento) {
-  const tokens = segmento.trim().replace(/^[&!({\s]+/, '').split(/\s+/).slice(1);
+  const tokens = segmento.trim().replace(/^[&!({\s]+/, '').split(/\s+/).slice(1).map(juntarPalavra);
   for (let k = 0; k < tokens.length; k++) {
     if (!tokens[k].startsWith('-')) return { globais: tokens.slice(0, k), sub: tokens[k], depois: tokens.slice(k + 1) };
     if (GIT_OPCOES_COM_VALOR.has(tokens[k])) k++;
@@ -228,7 +236,8 @@ function motivoDoPush(args) {
   return null;
 }
 
-function analisarGit(resto, repo) {
+function analisarGit(tokens, repo) {
+  const resto = tokens.map(juntarPalavra);
   let j = 0;
   let trocaLugar = false;
   let pulaConferencia = false;
@@ -245,6 +254,7 @@ function analisarGit(resto, repo) {
   // o -c core.hooksPath só passa no git que lê, com todo -c de leitura (14/12); o push, o commit e o resto seguem negados
   const leituraComC = sub !== undefined && cSoDeLeitura(resto.slice(0, j), sub) && !(sub === 'cat-file' && args.some((t) => prefixoDe(t, 'textconv') || prefixoDe(t, 'filters')));
   if (pulaConferencia && !leituraComC) return nega('git -c core.hooksPath');
+  if (sub !== undefined && /[$\x60]/.test(sub)) return nega('git com o subcomando numa variável ou expansão do shell (a guarda não sabe o que roda)');
   if (sub !== undefined && GIT_PROIBIDOS.has(sub)) return nega(`git ${sub}`);
   if (sub === 'push') {
     const motivo = motivoDoPush(args) ?? (trocaLugar ? 'git push em outra pasta (-C, --git-dir, --work-tree)' : null);

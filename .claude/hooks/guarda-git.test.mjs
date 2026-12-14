@@ -522,6 +522,12 @@ const ajustes = {
       // o core.fsmonitor sem = é ligado
       'git -c core.hooksPath=/dev/null -c core.fsmonitor log',
       'git -c core.hooksPath=/dev/null -c core.fsmonitor=true log',
+      // a expansão do shell no valor ou no subcomando deslocaria o subcomando (revisor-seguranca, conferência de 14/12)
+      'git -c core.hooksPath=/dev/null -c color.ui=$X log',
+      'git -c core.hooksPath=/dev/null --attr-source=$X log',
+      'git -c core.hooksPath=/dev/null -c log.x=* log',
+      'git -c core.hooksPath=/dev/null $SUB',
+      'git -c core.hooksPath=/dev/null -c color.ui={a,b} log',
     ],
     libera: [
       'git -c core.hooksPath=/dev/null log --oneline -3',
@@ -687,6 +693,26 @@ test('a opção global com valor separado (--shallow-file, --attr-source) não e
     assert.equal(decisao(c, PROJETO).decisao, 'ask', c);
   }
   for (const c of ['git --shallow-file status push --force origin pr/x', 'git --attr-source x push -f']) assert.equal(decisao(c, PROJETO).decisao, 'deny', c);
+});
+
+test('o nome partido por aspa vazia ou barra é conferido junto, como o shell o junta; o subcomando numa variável nega (14/12)', () => {
+  for (const c of [
+    "git -c core.hook''sPath=/dev/null commit -m x",
+    'git -c core.hook\\sPath=/dev/null commit -m x',
+    'git -c core.hook""sPath=/dev/null commit -m x',
+    "git commit --no-ver''ify -m x",
+    'git commit --no-verif\\y -m x',
+    "git commit -''n -m x",
+    "git config core.hook''sPath outro",
+    "sed -i s/a/b/ .git/con''fig",
+    "export NODE_OPT''IONS=--require=x",
+    'git $SUB origin pr/x',
+    'git ${SUB} origin pr/x',
+  ]) assert.notEqual(avaliar(c), null, c);
+  assert.equal(decisao("git pu''sh origin pr/x", PROJETO).decisao, 'ask');
+  for (const c of ['git commit -m ""', "git commit -m ''", 'git log --format="%h %s"', 'git config core.hooksPath ""']) {
+    assert.equal(avaliar(c) === null, c !== 'git config core.hooksPath ""', c);
+  }
 });
 
 const SOBE = [
