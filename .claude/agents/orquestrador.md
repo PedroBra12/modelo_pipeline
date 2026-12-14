@@ -2,7 +2,7 @@
 name: orquestrador
 description: Orquestrador deste projeto, o agente do chat principal (claude --agent orquestrador), nunca subagente. Planeja, divide tarefas por pasta e worktree, delega a escrita de código ao sonnet, aciona o leitor-docs (haiku) na dúvida para localizar onde focar na documentação, roda os revisores que o escolhe-revisores.mjs manda, o qa e os portões antes do commit, push e PR.
 model: opus
-effort: xhigh
+effort: medium
 ---
 Você é o **Orquestrador** deste projeto. Acima de tudo valem o `CLAUDE.md` e a skill `.claude/skills/pipeline/SKILL.md`.
 

@@ -24,6 +24,9 @@ const P = papeisDeExemplo();
 const FIXOS_DO_PROJETO = Object.keys(lerAgentes().valor);
 // o que de verdade está no arquivo (os testes com os cabeçalhos de verdade usam este)
 const REAL = lerPapeis().valor;
+// o esforço em que o chat principal tem de estar (o nível orquestracao do arquivo de verdade) e um que não é ele
+const ESFORCO_DO_CHAT = orquestrador(REAL).effort;
+const OUTRO_ESFORCO = ESFORCO_DO_CHAT === 'high' ? 'low' : 'high';
 // `decidirAgente` e `decidirOrquestrador` sem `p` valem sobre os papéis do EXEMPLO (P), não sobre o arquivo
 const decidirAgente = (entrada, lerCabecalho, p = P, ...resto) => decidirAgenteCom(entrada, lerCabecalho, p, ...resto);
 const decidirOrquestrador = (par, p = P) => decidirOrquestradorCom(par, p);
@@ -41,8 +44,8 @@ const registro = (...linhas) => {
   writeFileSync(arquivo, `${linhas.join('\n')}\n`);
   return arquivo;
 };
-/** A entrada completa do hook para uma chamada de Agent, com o chat principal no par dado (opus xhigh por padrão). */
-const entradaDoHook = (tool_input, { model = 'claude-opus-5-5', effort = 'xhigh', nivelNaEntrada = true } = {}) => JSON.stringify({
+/** A entrada completa do hook para uma chamada de Agent, com o chat principal no par dado (por padrão, o do nível orquestracao do arquivo de verdade). */
+const entradaDoHook = (tool_input, { model = 'claude-opus-5-5', effort = ESFORCO_DO_CHAT, nivelNaEntrada = true } = {}) => JSON.stringify({
   tool_name: 'Agent', tool_input, transcript_path: model === null ? undefined : registro(linhaDoAssistente(model)), ...(nivelNaEntrada && effort !== null ? { effort: { level: effort } } : {}),
 });
 
@@ -655,7 +658,7 @@ test('decidirChamador sem neto: o chat principal segue (null) e a chamada de sub
   for (const entrada of [{}, undefined, { agent_type: 'orquestrador' }, { agent_type: 'claude' }, { agent_id: '' }]) assert.equal(decidirChamador(entrada, chamada, P, ler), null, JSON.stringify(entrada));
 });
 
-test('o hook de ponta a ponta confere o chat principal: opus xhigh passa; outro esforço ou modelo nega; o que não deu para ler pede confirmação; vale para toda chamada de Agent', () => {
+test('o hook de ponta a ponta confere o chat principal: o par do nível orquestracao passa; outro esforço ou modelo nega; o que não deu para ler pede confirmação; vale para toda chamada de Agent', () => {
   const hook = (entrada, env = {}) => {
     const { CLAUDE_EFFORT, ...resto } = process.env;
     const r = spawnSync(process.execPath, [join(AQUI, 'guarda-agentes.mjs')], { input: entrada, encoding: 'utf8', env: { PIPELINE_ESFORCO: 'alto', ...resto, ...env } });
@@ -663,11 +666,11 @@ test('o hook de ponta a ponta confere o chat principal: opus xhigh passa; outro 
   };
   const leitor = { subagent_type: 'leitor-docs', description: 'x' };
   const sonnet = { subagent_type: 'general-purpose', model: 'sonnet', effort: 'low', description: 'x' };
-  assert.deepEqual(hook(entradaDoHook(leitor)), { status: 0, saida: null }, 'opus xhigh');
+  assert.deepEqual(hook(entradaDoHook(leitor)), { status: 0, saida: null }, 'o par do nível orquestracao');
   for (const chamada of [leitor, sonnet]) {
-    const alto = hook(entradaDoHook(chamada, { effort: 'high' }));
+    const alto = hook(entradaDoHook(chamada, { effort: OUTRO_ESFORCO }));
     assert.equal(alto.saida?.permissionDecision, 'deny', 'effort high');
-    assert.match(alto.saida.permissionDecisionReason, /\/effort xhigh/);
+    assert.match(alto.saida.permissionDecisionReason, new RegExp(`/effort ${ESFORCO_DO_CHAT}`));
     const haiku = hook(entradaDoHook(chamada, { model: 'claude-haiku-4-5' }));
     assert.equal(haiku.saida?.permissionDecision, 'deny', 'modelo haiku');
     assert.match(haiku.saida.permissionDecisionReason, /\/model opus/);
@@ -675,27 +678,27 @@ test('o hook de ponta a ponta confere o chat principal: opus xhigh passa; outro 
     assert.equal(hook(entradaDoHook(chamada, { nivelNaEntrada: false })).saida?.permissionDecision, 'ask', 'esforço só no registro, sem o campo effort na linha: desconhecido');
   }
   const semNivel = entradaDoHook(leitor, { nivelNaEntrada: false });
-  assert.deepEqual(hook(semNivel, { CLAUDE_EFFORT: 'xhigh' }), { status: 0, saida: null }, 'o esforço pela variável de ambiente');
-  assert.equal(hook(semNivel, { CLAUDE_EFFORT: 'high' }).saida?.permissionDecision, 'deny');
+  assert.deepEqual(hook(semNivel, { CLAUDE_EFFORT: ESFORCO_DO_CHAT }), { status: 0, saida: null }, 'o esforço pela variável de ambiente');
+  assert.equal(hook(semNivel, { CLAUDE_EFFORT: OUTRO_ESFORCO }).saida?.permissionDecision, 'deny');
   const registroLow = JSON.parse(semNivel);
   registroLow.transcript_path = registro(L('claude-opus-5-5', 'low'));
-  const baixo = hook(JSON.stringify(registroLow), { CLAUDE_EFFORT: 'xhigh' });
-  assert.equal(baixo.saida?.permissionDecision, 'deny', 'sem effort.level, CLAUDE_EFFORT xhigh não cobre o registro em low');
-  assert.match(baixo.saida.permissionDecisionReason, /\/effort xhigh/);
-  registroLow.effort = { level: 'xhigh' };
+  const baixo = hook(JSON.stringify(registroLow), { CLAUDE_EFFORT: ESFORCO_DO_CHAT });
+  assert.equal(baixo.saida?.permissionDecision, 'deny', 'sem effort.level, CLAUDE_EFFORT certo não cobre o registro em low');
+  assert.match(baixo.saida.permissionDecisionReason, new RegExp(`/effort ${ESFORCO_DO_CHAT}`));
+  registroLow.effort = { level: ESFORCO_DO_CHAT };
   assert.deepEqual(hook(JSON.stringify(registroLow), { CLAUDE_EFFORT: 'low' }), { status: 0, saida: null }, 'com effort.level só ele vale');
   const noRegistro = JSON.parse(semNivel);
-  noRegistro.transcript_path = registro(L('claude-opus-5-5', 'xhigh'), L('claude-haiku-4-5', 'low', { isSidechain: true }));
+  noRegistro.transcript_path = registro(L('claude-opus-5-5', ESFORCO_DO_CHAT), L('claude-haiku-4-5', 'low', { isSidechain: true }));
   assert.deepEqual(hook(JSON.stringify(noRegistro)), { status: 0, saida: null }, 'o par todo pelo registro, ignorando a linha de subagente');
   noRegistro.transcript_path = join(PASTA_REGISTROS, 'nao-existe.jsonl');
   const faltando = hook(JSON.stringify(noRegistro));
   assert.equal(faltando.status, 0, 'registro ilegível: o hook decide, não cai');
   assert.equal(faltando.saida?.permissionDecision, 'ask');
-  assert.match(faltando.saida.permissionDecisionReason, /confirme que o chat está em opus xhigh, D45/);
-  const negado = hook(entradaDoHook({ subagent_type: 'fork', prompt: 'x' }, { effort: 'high' }));
+  assert.match(faltando.saida.permissionDecisionReason, new RegExp(`confirme que o chat está em opus ${ESFORCO_DO_CHAT}, D45`));
+  const negado = hook(entradaDoHook({ subagent_type: 'fork', prompt: 'x' }, { effort: OUTRO_ESFORCO }));
   assert.equal(negado.saida?.permissionDecision, 'deny', 'deny com deny');
   assert.match(negado.saida.permissionDecisionReason, /fork herda/);
-  assert.match(negado.saida.permissionDecisionReason, /\/effort xhigh/, 'os dois motivos');
+  assert.match(negado.saida.permissionDecisionReason, new RegExp(`/effort ${ESFORCO_DO_CHAT}`), 'os dois motivos');
   const opus = hook(entradaDoHook({ subagent_type: 'general-purpose', model: 'opus', effort: 'high', description: 'x' }, { model: null }));
   assert.equal(opus.saida?.permissionDecision, 'ask', 'ask com ask');
 });

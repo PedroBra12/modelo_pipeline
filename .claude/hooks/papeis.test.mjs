@@ -58,10 +58,10 @@ test('as entradas de verdade: o que é fixo, o que anda entre piso e teto, e o d
     const [secao, nome] = id.split('.');
     assert.deepEqual([papel(P, secao, nome).piso, papel(P, secao, nome).teto], [piso, teto], id);
   }
-  assert.deepEqual(par(papel(P, 'agentes', 'revisor-seguranca')), 'opus:xhigh');
+  assert.deepEqual(par(papel(P, 'agentes', 'revisor-seguranca')), 'opus:medium', 'D14: todo opus em medium');
   assert.deepEqual(par(papel(P, 'agentes', 'leitor-docs')), 'haiku:low');
   assert.deepEqual(par(papel(P, 'agentes', 'designer-ui')), 'sonnet:high');
-  assert.deepEqual(orquestrador(P), { model: 'opus', effort: 'xhigh' });
+  assert.deepEqual(orquestrador(P), { model: 'opus', effort: 'medium' }, 'D14');
   assert.equal(Object.hasOwn(agentesFixos(P), 'desenvolvedor'), false, 'o desenvolvedor não é agente fixo (tem as regras da D8)');
   assert.equal(nomesDeAgentes(P).includes('desenvolvedor'), true);
   assert.deepEqual(Object.keys(lerAgentes().valor), Object.keys(agentesFixos(lerPapeis().valor)), 'os fixos do arquivo, com o neto se ele está ligado');
@@ -176,14 +176,14 @@ test('faixa: abaixo, dentro e acima do piso e do teto; outro modelo é fora; a e
   const dev = papel(P, 'agentes', 'desenvolvedor');
   assert.deepEqual(['low', 'medium', 'high', 'xhigh', 'max'].map((e) => faixa(`sonnet:${e}`, dev)), ['dentro', 'dentro', 'dentro', 'acima', 'acima']);
   const seg = papel(P, 'agentes', 'revisor-seguranca');
-  assert.deepEqual(['medium', 'high', 'xhigh', 'max'].map((e) => faixa(`opus:${e}`, seg)), ['abaixo', 'abaixo', 'dentro', 'acima']);
+  assert.deepEqual(['medium', 'high', 'xhigh', 'max'].map((e) => faixa(`opus:${e}`, seg)), ['dentro', 'acima', 'acima', 'acima']);
   assert.equal(faixa('opus:xhigh', { model: 'opus', effort: 'high', piso: 'opus:high', teto: 'sonnet:high' }), 'fora', 'o teto de outro modelo');
 });
 
 test('esforcosDe e esforcosNegados: do piso ao teto, no modelo da entrada, e o resto para a mensagem', () => {
   assert.deepEqual(esforcosDe(papel(P, 'agentes', 'desenvolvedor')), ['low', 'medium', 'high']);
   assert.deepEqual(esforcosDe(papel(P, 'agentes', 'revisor-arquitetura')), ['medium', 'high']);
-  assert.deepEqual(esforcosDe(papel(P, 'agentes', 'revisor-seguranca')), ['xhigh']);
+  assert.deepEqual(esforcosDe(papel(P, 'agentes', 'revisor-seguranca')), ['medium']);
   assert.equal(esforcosNegados(['low', 'medium', 'high']), 'xhigh e max');
 });
 

@@ -91,7 +91,7 @@ test('cabecalhoDe: troca só model, effort e tools do agente, nada mais, e o orq
   const orq = readFileSync(join(CLAUDE, 'agents', 'orquestrador.md'), 'utf8');
   const q = structuredClone(P);
   q.niveis.orquestracao.effort = 'high';
-  assert.deepEqual(linhasQueMudam(orq, cabecalhoDe(q, 'orquestrador', orq)), [['effort: xhigh', 'effort: high']]);
+  assert.deepEqual(linhasQueMudam(orq, cabecalhoDe(q, 'orquestrador', orq)), [['effort: medium', 'effort: high']]);
   assert.equal(cabecalhoDe(P, 'orquestrador', orq), orq, 'sem tools no orquestrador, e nada mais muda');
 });
 
