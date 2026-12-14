@@ -709,10 +709,42 @@ test('o nome partido por aspa vazia ou barra é conferido junto, como o shell o 
     'git $SUB origin pr/x',
     'git ${SUB} origin pr/x',
   ]) assert.notEqual(avaliar(c), null, c);
-  assert.equal(decisao("git pu''sh origin pr/x", PROJETO).decisao, 'ask');
+  assert.equal(decisao("git pu''sh origin pr/x", PROJETO).decisao, 'deny');
   for (const c of ['git commit -m ""', "git commit -m ''", 'git log --format="%h %s"', 'git config core.hooksPath ""']) {
     assert.equal(avaliar(c) === null, c !== 'git config core.hooksPath ""', c);
   }
+});
+
+test('a palavra que o shell transforma (expansão, crase, barra, aspa colada) não decide: no subcomando, numa opção ou no valor do -c, nega; a exceção por igualdade compara o texto cru (3ª correção, 14/12)', () => {
+  for (const c of [
+    // a regressão da 2ª correção: a barra tirada fazia o valor parecer o do projeto, e o outro remoto parecer o origin
+    "git config core.hooksPath '.claude/hooks/git\\'",
+    'git config core.hooksPath .claude/hooks/git\\\\',
+    "git push 'origi\\n' pr/x",
+    // $'' e $"" são aspa vazia no bash e no zsh
+    "git commit --no-ver$''ify -m x",
+    "git commit -$''n -m x",
+    "git -c core.hook$''sPath=/dev/null commit -m x",
+    // a expansão no valor do -c e no argumento do commit
+    'git -c core.hook${Z}sPath=/dev/null commit -m x',
+    'git -c core.hook$(true)sPath=/dev/null commit -m x',
+    'git commit --no-ver${Z}ify -m x',
+    'git commit --no-ver`true`ify -m x',
+    'git commit --no-ver$(true)ify -m x',
+    // a crase do PowerShell
+    'git commit --no-ver`ify -m x',
+    'git -c core.hook`sPath=/dev/null commit -m x',
+    "git pu''sh origin pr/x",
+  ]) assert.notEqual(avaliar(c), null, c);
+  for (const c of [
+    'git log --format="%h %s"',
+    "git diff -G'a|b'",
+    'git commit -m "texto com espaço"',
+    "git commit -m \"$(cat <<'EOF'\nmensagem\nEOF\n)\"",
+    'git -C "$WT" log --oneline -3',
+    'git config core.hooksPath .claude/hooks/git',
+    'git push origin pr/x',
+  ]) assert.equal(avaliar(c), null, c);
 });
 
 const SOBE = [
