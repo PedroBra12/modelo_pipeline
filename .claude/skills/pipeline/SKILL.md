@@ -171,10 +171,10 @@ O orquestrador roda no par do nível `orquestracao` da tabela abaixo (D3, D11): 
 | nível `codigo-seguranca` | código no `desenvolvedor` que toca um gatilho de risco (`permissao`, `dado_pessoal`, `banco`, `config_pipeline`, `rede_rota`) e a integração de fase | `sonnet` | `high` |
 | nível `revisao-ponytail` | `ponytail-review` e `ponytail-audit` (em `general-purpose`) | `sonnet` | `high` |
 | nível `autoanalise` | juntar o livro da sessão (`livro-sessao.jsonl`, no scratchpad) com os números do `coleta-agentes.mjs` e gravar o arquivo da sessão | `sonnet` | `medium` |
-| nível `orquestracao` | `orquestrador` (`.claude/agents/orquestrador.md`), só como agente do chat principal | `opus` | `xhigh` |
-| nível `forte` | as propostas `Plan` de uma decisão de arquitetura (`decisao.md`) | `opus` | `high` |
-| agente `revisor-seguranca` (`.claude/agents/`) | revisão de risco: banco, permissão, dado pessoal, rede, segredo, isolamento entre donos de dado | `opus` | `xhigh` |
-| agente `revisor-arquitetura` (`.claude/agents/`) | revisão de arquitetura: fronteiras entre pastas, contrato, AGENTS.md, decisão registrada | `opus` | `high` |
+| nível `orquestracao` | `orquestrador` (`.claude/agents/orquestrador.md`), só como agente do chat principal | `opus` | `medium` |
+| nível `forte` | as propostas `Plan` de uma decisão de arquitetura (`decisao.md`) | `opus` | `medium` |
+| agente `revisor-seguranca` (`.claude/agents/`) | revisão de risco: banco, permissão, dado pessoal, rede, segredo, isolamento entre donos de dado | `opus` | `medium` |
+| agente `revisor-arquitetura` (`.claude/agents/`) | revisão de arquitetura: fronteiras entre pastas, contrato, AGENTS.md, decisão registrada | `opus` | `medium` |
 | agente `qa` (`.claude/agents/`) | rodar a coisa de verdade e tentar quebrar | `sonnet` | `high` |
 | agente `revisor-tela` (`.claude/agents/`) | ver a tela tocada rodando a 320 px e a 1280 px no ambiente local, com o detector da `impeccable` (pelo lançador preso) e o `DESIGN.md`, contra o PRODUCT.md (portão 5) | `sonnet` | `high` |
 | agente `designer-ui` (`.claude/agents/`) | escrever a tela de `apps/web` (o `.tsx` de `app/` e de `componentes/` e o `estilos.css`): vê a tela rodando no ambiente local, critica com a skill `impeccable` dentro do PRODUCT.md e do DESIGN.md e se confere a 320 px e a 1280 px (D35) | `sonnet` | `high` |

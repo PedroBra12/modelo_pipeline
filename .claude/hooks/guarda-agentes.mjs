@@ -3,7 +3,7 @@
 // que o cabeçalho de .claude/agents/<nome>.md repete; acima do teto da entrada (o `teto` no pipeline.json, lido só pelo
 // papeis.mjs, D11) a chamada pede a confirmação do usuário. Só passam com o `subagent_type` igual ao `name:` do cabeçalho e sem outro arquivo em .claude/agents que possa
 // responder pelo mesmo nome. O orquestrador só roda como agente do chat principal, então como subagente se nega, e o
-// chat principal só delega em opus xhigh (D45): outro esforço ou modelo nega e par ilegível pede confirmação. Chat principal
+// chat principal só delega no par do nível orquestracao (hoje opus medium, D14): outro esforço ou modelo nega e par ilegível pede confirmação. Chat principal
 // é só a chamada sem agent_id e com agent_type ausente ou orquestrador (D11); toda outra chamada de Agent é de subagente e só
 // passa se o pipeline.json tem a chave `neto` e a chamada abre esse agente (sem isolation, no par dele), uma vez só: o neto
 // não abre outro. Os papéis se leem antes de qualquer decisão: arquivo inválido nega todos. Quando o pipeline.json da árvore
@@ -350,7 +350,7 @@ function decidirTipo(entrada, lerCabecalho, p, lerFontes) {
   const tipo = texto(bruto);
   if (tipo === 'fork') return nega('fork herda o modelo do chat principal; use um subagente com model');
   if (tipo === SO_NO_CHAT) {
-    return nega(`${SO_NO_CHAT} roda só como agente do chat principal (claude --agent ${SO_NO_CHAT}), nunca como subagente: um subagente não abre outro e este seria um opus xhigh com todas as ferramentas, sem confirmação`);
+    return nega(`${SO_NO_CHAT} roda só como agente do chat principal (claude --agent ${SO_NO_CHAT}), nunca como subagente: um subagente não abre outro e este seria um opus com todas as ferramentas, sem confirmação`);
   }
   if (entrada?.isolation === 'worktree' && tipo !== CODIGO) return nega('com isolation: "worktree" só passa o `desenvolvedor` (D8); chame-o, com effort, e não o general-purpose, o tipo ausente nem outro');
   if (tipo === CODIGO) return decidirDesenvolvedor(bruto, entrada, lerCabecalho(CODIGO), lerFontes, papeis.papel(p, 'agentes', CODIGO));
@@ -375,14 +375,14 @@ function decidirComum(entrada, c) {
   return nega(`model "${model}" desconhecido: passe ${c.passa.join(' ou ')}`);
 }
 
-// ---------- o chat principal em opus xhigh (D45) ----------
+// ---------- o chat principal no par do nível orquestracao (D45, D14) ----------
 
 const SEM_PAR = { model: undefined, effort: undefined };
 /** Quanto do fim do registro da sessão se lê: ele passa de 1 MB e o hook tem 10 s. */
 const JANELA_DO_REGISTRO = 4 * 1024 * 1024;
 
 /**
- * O chat principal tem de estar no par do nível `orquestracao` do pipeline.json (opus xhigh, D11). `par` é `{ model,
+ * O chat principal tem de estar no par do nível `orquestracao` do pipeline.json (opus medium desde a D14, D11). `par` é `{ model,
  * efforts }` (`parDoChat`): esforço ou modelo conhecido e errado nega, com o comando que corrige; o que não deu para
  * ler pede a confirmação do usuário.
  */

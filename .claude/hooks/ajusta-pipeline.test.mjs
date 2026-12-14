@@ -616,23 +616,25 @@ test('a sessão cujo orquestrador não está em opus xhigh fica fora da janela e
   assert.equal(analisar([a, b, c, haiku], [], cfg).completa, true, 'com as 3 sessões do par certo a janela fecha, com a do haiku de fora');
 });
 
-test('o orquestrador conta pelo par: o modelo "contém" opus e o esforço é igual a xhigh; outro esforço, outro modelo ou esforço desconhecido ficam fora', () => {
+test('o orquestrador conta pelo par: o modelo "contém" opus e o esforço é igual ao do nível orquestracao; outro esforço, outro modelo ou esforço desconhecido ficam fora', () => {
   const cfg = config();
+  const E = orquestrador(cfg.papeis).effort;
+  const OUTRO = E === 'high' ? 'low' : 'high';
   const fora = (orq) => analisar([comOrquestrador(quietas(cfg, 1)[0], orq)], [], cfg).foraDaConta.map((x) => x.orquestrador);
-  assert.deepEqual(fora({ model: 'claude-opus-5-5', effort: 'xhigh' }), [], 'o nome completo do modelo vale');
-  assert.deepEqual(fora({ model: 'opus', effort: 'high' }), ['opus:high']);
-  assert.deepEqual(fora({ model: 'sonnet', effort: 'xhigh' }), ['sonnet:xhigh']);
+  assert.deepEqual(fora({ model: 'claude-opus-5-5', effort: E }), [], 'o nome completo do modelo vale');
+  assert.deepEqual(fora({ model: 'opus', effort: OUTRO }), [`opus:${OUTRO}`]);
+  assert.deepEqual(fora({ model: 'sonnet', effort: E }), [`sonnet:${E}`]);
   assert.deepEqual(fora({ model: 'opus', effort: null }), ['opus:null']);
   assert.deepEqual(fora(undefined), ['desconhecido:desconhecido'], 'sem orquestrador (sessão não validada) fica fora');
-  assert.deepEqual(fora({ model: 'OPUS', effort: 'XHIGH ' }), [], 'caixa e espaços não importam');
-  assert.deepEqual(fora({ model: ' Claude-Opus-5-5 ', effort: ' xhigh' }), []);
-  assert.deepEqual(fora({ model: 'opus', effort: 'HIGH ' }), ['opus:HIGH '], 'o esforço errado segue fora, escrito como veio');
+  assert.deepEqual(fora({ model: 'OPUS', effort: `${E.toUpperCase()} ` }), [], 'caixa e espaços não importam');
+  assert.deepEqual(fora({ model: ' Claude-Opus-5-5 ', effort: ` ${E}` }), []);
+  assert.deepEqual(fora({ model: 'opus', effort: `${OUTRO.toUpperCase()} ` }), [`opus:${OUTRO.toUpperCase()} `], 'o esforço errado segue fora, escrito como veio');
   assert.deepEqual(fora({ model: 'opus', effort: 3 }), ['opus:3']);
   const outroPar = structuredClone(cfg);
   outroPar.niveis.orquestracao = { ...outroPar.niveis.orquestracao, model: 'haiku', effort: 'low' };
-  const noOutro = analisar([comOrquestrador(quietas(cfg, 1)[0], { model: 'opus', effort: 'xhigh' })], [], outroPar);
+  const noOutro = analisar([comOrquestrador(quietas(cfg, 1)[0], { model: 'opus', effort: E })], [], outroPar);
   assert.deepEqual(noOutro.foraDaConta, [], 'o par esperado é o do papeis.mjs (cfg.papeis, lido do arquivo), não o cfg.niveis mexido na mão');
-  assert.deepEqual(orquestrador(lerPapeis().valor), { model: 'opus', effort: 'xhigh' });
+  assert.deepEqual(orquestrador(lerPapeis().valor), { model: 'opus', effort: 'medium' }, 'D14: todo opus em medium');
 });
 
 test('a sessão de linha de base com o orquestrador fora do par continua listada só como linha de base', () => {

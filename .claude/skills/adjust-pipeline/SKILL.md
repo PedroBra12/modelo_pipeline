@@ -7,7 +7,7 @@ description: Ajusta revisores e esforços do pipeline com o que as sessões medi
 
 O pipeline mede a si mesmo (D2). Cada sessão deixa um arquivo em `docs/pipeline/sessoes/`; o `ajusta-pipeline.mjs` conta, para cada alvo, as sessões que o último ajuste dele ainda não tinha visto (a `janela` fecha uma descida); você grava a sessão com honestidade e leva ao usuário o que sobe. Modelo, esforço, revisores e gatilhos moram em `.claude/pipeline.json`; os pisos e o teto moram no código (`config.mjs`, `guarda-agentes.mjs`) e nenhum ajuste passa deles.
 
-A regra (D3): o papel dá o modelo, que não se ajusta; o custo do erro dá o esforço de partida; depois, só esta conta ou uma ordem do usuário (D4) mexe, um degrau. O orquestrador é `opus xhigh`, sempre: a sessão orquestrada em outro par fica fora da conta (o relatório a lista). Um agente entra quando, em 2 sessões, um portão obrigatório fica sem dono ou o mesmo tipo de defeito escapa de todos; um agente sai quando, já no piso, roda a janela inteira sem achado único de nível médio ou mais. Entrar e sair são propostas ao usuário, nunca automáticas.
+A regra (D3): o papel dá o modelo, que não se ajusta; o custo do erro dá o esforço de partida; depois, só esta conta ou uma ordem do usuário (D4) mexe, um degrau. O orquestrador roda no par do nível `orquestracao` (`opus medium`, D14), sempre: a sessão orquestrada em outro par fica fora da conta (o relatório a lista). Um agente entra quando, em 2 sessões, um portão obrigatório fica sem dono ou o mesmo tipo de defeito escapa de todos; um agente sai quando, já no piso, roda a janela inteira sem achado único de nível médio ou mais. Entrar e sair são propostas ao usuário, nunca automáticas.
 
 ## 1. Gravar a sessão
 
