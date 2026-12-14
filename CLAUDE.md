@@ -46,11 +46,9 @@
 - `docs/plano.md`: objetivo, fases, portões e próximo passo.
 - `docs/arquitetura.md`: linguagem e tipagem, pastas, banco, testes.
 - `docs/decisoes.md`: as decisões `D<n>` e as perguntas abertas `P<n>`.
+- `docs/estado.md`: fase atual e histórico (que não entra aqui).
 - `PRODUCT.md`: quem usa, para quê, princípios de produto.
 - `.claude/skills/pipeline/`: o pipeline. `.claude/skills/adjust-pipeline/`: o autoajuste (D2). `.claude/pipeline.json`: modelo, esforço, revisores e gatilhos. `.claude/agents/`: o `orquestrador`, o `desenvolvedor` (código, D8), o `designer-ui` (tela, D35), o `leitor-docs`, o `qa` e os revisores (`revisor-arquitetura`, `revisor-seguranca`, `revisor-tela`). `.claude/hooks/`: as guardas, os portões e os scripts do pipeline. `.claude/skills/ORIGEM.md`: de onde vêm as skills de terceiros.
 - `docs/pipeline/sessoes/`: a autoanálise de cada sessão; `docs/pipeline/ajustes/`: cada ajuste que ela fez.
 - **Tela nova (D35):** escrita pelo subagente `designer-ui` com a skill `impeccable` (pelo lançador preso `.claude/hooks/impeccable.mjs`), dentro do `PRODUCT.md` e do `DESIGN.md`; as skills da D37 (`pick-ui-library`, `break-ui`, `mobile-native`, `emil-design-eng`) servem como lentes.
 
-## Estado (<data>)
-
-- <Fase atual, o que está pronto, o próximo passo.>

@@ -16,6 +16,6 @@ Para o orquestrador de uma fase do plano do projeto (`docs/plano.md`): o agente 
    - `ponytail-audit` nas pastas da fase;
    - `ponytail-debt` para os atalhos (`shortcut:`) deixados;
    - achado que se repetiu entre agentes vira lint, teste ou script (`principle-encode-lessons-in-structure`);
-   - a seção "Estado" do `CLAUDE.md` atualizada;
+   - o `docs/estado.md` atualizado: a entrada da fase no topo (o que entrou, os PRs, o que ficou para depois). O histórico não vai para o `CLAUDE.md`, que todo agente relê a cada passo (14/12);
    - **autoanálise da fase (D2, D6):** o subagente da seção 6 do `SKILL.md` junta o livro da sessão com o `coleta-agentes.mjs` e grava `docs/pipeline/sessoes/<AAAA-MM-DD>-<fase>.md` no formato do `MODELO.md` (agentes com tokens e rodadas, achados com quem viu e quem deixou escapar, erros do orquestrador, lições), e o orquestrador roda `node .claude/hooks/ajusta-pipeline.mjs --relatorio`; o que ele pedir segue a skill `adjust-pipeline`.
    **Pronto quando:** o relatório da fase para o usuário tem a entrega, o aceite, os achados, a dívida, as decisões e a saída da autoanálise, e o usuário juntou o PR da fase.
