@@ -497,6 +497,48 @@ const ajustes = {
       'git --no-pager diff -G hooksPath',
     ],
   },
+  '2b o -c que não roda programa vale no git que lê (14/12)': {
+    bloqueia: [
+      'git -c core.hooksPath=/dev/null push',
+      'git -c core.hooksPath=/dev/null push origin pr/x',
+      'git -c core.hooksPath=/dev/null commit -m x',
+      'git -c core.hooksPath=/dev/null grep -n NODE_OPTIONS',
+      'git -c core.hooksPath=/dev/null config core.hooksPath outro',
+      'git -c core.hooksPath=/dev/null -c core.pager=sh log -S NODE_OPTIONS',
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor=./x.sh log',
+      'git -c core.fsmonitor=./x.sh log -S hooksPath',
+      'git -c core.hooksPath=/dev/null -c diff.x.textconv=./x.sh show HEAD',
+      'git -c core.hooksPath=/dev/null cat-file --textconv HEAD:a.txt',
+      'git -c core.hooksPath=/dev/null cat-file --filters HEAD:a.txt',
+      'git -c core.hooksPath=/dev/null -c include.path=/tmp/x log',
+      'git --config-env=core.hooksPath=VAR log',
+      // a opção global com valor separado que a guarda não conhecia deslocava o subcomando (revisor-seguranca, 14/12)
+      'git -c core.hooksPath=/dev/null --shallow-file log commit -m x',
+      'git -c core.hooksPath=/dev/null --attr-source log commit -m x',
+      'git -c core.hooksPath=/dev/null --shallow-file=x log',
+      // e a que o git ainda vai criar: com -c, só -c, --no-pager, -P e --attr-source= entre as globais
+      'git -c core.hooksPath=/dev/null --opcao-futura log commit -m x',
+      'git -c core.hooksPath=/dev/null -C . log',
+      // o core.fsmonitor sem = é ligado
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor log',
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor=true log',
+      // a expansão do shell no valor ou no subcomando deslocaria o subcomando (revisor-seguranca, conferência de 14/12)
+      'git -c core.hooksPath=/dev/null -c color.ui=$X log',
+      'git -c core.hooksPath=/dev/null --attr-source=$X log',
+      'git -c core.hooksPath=/dev/null -c log.x=* log',
+      'git -c core.hooksPath=/dev/null $SUB',
+      'git -c core.hooksPath=/dev/null -c color.ui={a,b} log',
+    ],
+    libera: [
+      'git -c core.hooksPath=/dev/null log --oneline -3',
+      'git -c "core.hooksPath=/dev/null" show HEAD',
+      'git -c core.hooksPath=/dev/null diff HEAD~1 -G hooksPath',
+      'git -c core.hooksPath=/dev/null blame HEAD -- a.txt',
+      'git -c core.hooksPath=/dev/null cat-file -p HEAD',
+      'git --no-pager --attr-source=HEAD -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.multiPackIndex=false -c core.attributesFile=/dev/null -c log.follow=false -c log.showSignature=false log --format=%h -- a.txt',
+      'git -c color.ui=false log -S NODE_OPTIONS',
+    ],
+  },
   '3 a máscara da mensagem do commit': {
     bloqueia: [
       'python x.py git commit -m "NODE_OPTIONS=x"',
@@ -645,6 +687,65 @@ function comConfig(config, fn) {
     escreverConfig(PROJETO, CONFIG_PADRAO);
   }
 }
+
+test('a opção global com valor separado (--shallow-file, --attr-source) não esconde o push: ele pede a confirmação, e o forçado segue negado (14/12)', () => {
+  for (const c of ['git --shallow-file status push origin pr/x', 'git --attr-source status push origin pr/x', 'git --shallow-file x push origin pr/x']) {
+    assert.equal(decisao(c, PROJETO).decisao, 'ask', c);
+  }
+  for (const c of ['git --shallow-file status push --force origin pr/x', 'git --attr-source x push -f']) assert.equal(decisao(c, PROJETO).decisao, 'deny', c);
+});
+
+test('o nome partido por aspa vazia ou barra é conferido junto, como o shell o junta; o subcomando numa variável nega (14/12)', () => {
+  for (const c of [
+    "git -c core.hook''sPath=/dev/null commit -m x",
+    'git -c core.hook\\sPath=/dev/null commit -m x',
+    'git -c core.hook""sPath=/dev/null commit -m x',
+    "git commit --no-ver''ify -m x",
+    'git commit --no-verif\\y -m x',
+    "git commit -''n -m x",
+    "git config core.hook''sPath outro",
+    "sed -i s/a/b/ .git/con''fig",
+    "export NODE_OPT''IONS=--require=x",
+    'git $SUB origin pr/x',
+    'git ${SUB} origin pr/x',
+  ]) assert.notEqual(avaliar(c), null, c);
+  assert.equal(decisao("git pu''sh origin pr/x", PROJETO).decisao, 'deny');
+  for (const c of ['git commit -m ""', "git commit -m ''", 'git log --format="%h %s"', 'git config core.hooksPath ""']) {
+    assert.equal(avaliar(c) === null, c !== 'git config core.hooksPath ""', c);
+  }
+});
+
+test('a palavra que o shell transforma (expansão, crase, barra, aspa colada) não decide: no subcomando, numa opção ou no valor do -c, nega; a exceção por igualdade compara o texto cru (3ª correção, 14/12)', () => {
+  for (const c of [
+    // a regressão da 2ª correção: a barra tirada fazia o valor parecer o do projeto, e o outro remoto parecer o origin
+    "git config core.hooksPath '.claude/hooks/git\\'",
+    'git config core.hooksPath .claude/hooks/git\\\\',
+    "git push 'origi\\n' pr/x",
+    // $'' e $"" são aspa vazia no bash e no zsh
+    "git commit --no-ver$''ify -m x",
+    "git commit -$''n -m x",
+    "git -c core.hook$''sPath=/dev/null commit -m x",
+    // a expansão no valor do -c e no argumento do commit
+    'git -c core.hook${Z}sPath=/dev/null commit -m x',
+    'git -c core.hook$(true)sPath=/dev/null commit -m x',
+    'git commit --no-ver${Z}ify -m x',
+    'git commit --no-ver`true`ify -m x',
+    'git commit --no-ver$(true)ify -m x',
+    // a crase do PowerShell
+    'git commit --no-ver`ify -m x',
+    'git -c core.hook`sPath=/dev/null commit -m x',
+    "git pu''sh origin pr/x",
+  ]) assert.notEqual(avaliar(c), null, c);
+  for (const c of [
+    'git log --format="%h %s"',
+    "git diff -G'a|b'",
+    'git commit -m "texto com espaço"',
+    "git commit -m \"$(cat <<'EOF'\nmensagem\nEOF\n)\"",
+    'git -C "$WT" log --oneline -3',
+    'git config core.hooksPath .claude/hooks/git',
+    'git push origin pr/x',
+  ]) assert.equal(avaliar(c), null, c);
+});
 
 const SOBE = [
   'git push origin pr/x',

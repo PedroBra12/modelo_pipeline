@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coletar, formatar, lerAgente, total } from './coleta-agentes.mjs';
+import { coletar, formatar, formatarChat, lerAgente, lerChat, total } from './coleta-agentes.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'coleta-agentes.mjs');
 const jsonl = (...linhas) => `${linhas.map((l) => JSON.stringify(l)).join('\n')}\n`;
@@ -70,7 +70,7 @@ test('coletar: pula o arquivo de Bash (não JSON) e o que não é .output; o tot
     const agentes = coletar(pasta);
     assert.deepEqual(agentes.map((a) => a.agentId), ['aaa111', 'bbb222']);
     assert.deepEqual(total(agentes), { agentes: 2, tokens: 54513 + 10 });
-    assert.match(formatar(agentes), /total: 2 agentes, 54523 tokens$/);
+    assert.match(formatar(agentes), /total: 2 agentes, 54523 tokens\ngasto dos agentes: input 18, cache_creation 1349, cache_read 52853, output 1428$/);
     assert.match(formatar(agentes), /bbb222 {2}claude-opus-5-5 {2}10 tokens {2}30 min .* pedidos: 2 \(retomado\)/);
   });
 });
@@ -186,4 +186,56 @@ test('lerAgente: a mensagem que o Claude Code injeta (user, texto que começa co
   ));
   assert.equal(b.pedidos, 1);
   assert.equal(b.primeiroPedido, 'Veja o <system-reminder> citado no meio.');
+});
+
+test('lerAgente: o gasto soma as 4 partes de cada mensagem uma vez (as linhas da mesma mensagem repetem o usage)', () => {
+  const u1 = { input_tokens: 1, cache_creation_input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 1000 };
+  const u2 = { input_tokens: 2, cache_creation_input_tokens: 20, cache_read_input_tokens: 200, output_tokens: 2000 };
+  const linha = (ts, id, usage) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'claude-sonnet-5-5', usage } });
+  const a = lerAgente(jsonl(
+    pedido('2026-10-28T14:00:00.000Z', 'Faça.', 'ccc333'),
+    linha('2026-10-28T14:01:00.000Z', 'msg_1', u1),
+    linha('2026-10-28T14:01:01.000Z', 'msg_1', u1),
+    linha('2026-10-28T14:02:00.000Z', 'msg_2', u2),
+  ));
+  assert.deepEqual(a.gasto, { input_tokens: 3, cache_creation_input_tokens: 30, cache_read_input_tokens: 300, output_tokens: 3000 });
+  assert.equal(a.tokens, 2222, 'o tokens segue o contexto final (o último usage), que o ajusta-pipeline lê');
+});
+
+/** A transcrição do chat principal: duas respostas em opus (uma em duas linhas), uma em haiku e uma de subagente, que fica de fora. */
+const CHAT = jsonl(
+  { type: 'user', timestamp: '2026-12-14T10:00:00.000Z', message: { role: 'user', content: 'Oi.' } },
+  { type: 'assistant', timestamp: '2026-12-14T10:00:01.000Z', message: { id: 'm1', model: 'claude-opus-5-5', usage: { input_tokens: 5, cache_creation_input_tokens: 50, cache_read_input_tokens: 500, output_tokens: 7 } } },
+  { type: 'assistant', timestamp: '2026-12-14T10:00:02.000Z', message: { id: 'm1', model: 'claude-opus-5-5', usage: { input_tokens: 5, cache_creation_input_tokens: 50, cache_read_input_tokens: 500, output_tokens: 7 } } },
+  { type: 'assistant', timestamp: '2026-12-14T10:01:00.000Z', message: { id: 'm2', model: 'claude-opus-5-5', usage: { input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 600, output_tokens: 3 } } },
+  { type: 'assistant', timestamp: '2026-12-14T10:02:00.000Z', message: { id: 'm3', model: 'claude-haiku-5-5', usage: { input_tokens: 9, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 } } },
+  { type: 'assistant', isSidechain: true, timestamp: '2026-12-14T10:03:00.000Z', message: { id: 'm4', model: 'claude-sonnet-5-5', usage: { input_tokens: 99, cache_creation_input_tokens: 99, cache_read_input_tokens: 99, output_tokens: 99 } } },
+  'linha que não é JSON',
+);
+
+test('lerChat: o gasto do chat principal por modelo, cada mensagem uma vez, sem as linhas de subagente', () => {
+  assert.deepEqual(lerChat(CHAT), {
+    'claude-opus-5-5': { input_tokens: 6, cache_creation_input_tokens: 50, cache_read_input_tokens: 1100, output_tokens: 10 },
+    'claude-haiku-5-5': { input_tokens: 9, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 },
+  });
+  assert.deepEqual(formatarChat(lerChat(CHAT))[0], 'chat claude-opus-5-5  gasto: input 6, cache_creation 50, cache_read 1100, output 10');
+});
+
+test('--com-chat soma o chat: no --json vira { agentes, chat }, no texto uma linha por modelo; sem o arquivo sai 2', () => {
+  const pasta = pastaDeExemplo();
+  try {
+    const chat = join(pasta, 'sessao.jsonl');
+    writeFileSync(chat, CHAT.replace('"linha que não é JSON"', 'linha que não é JSON'));
+    const json = JSON.parse(spawnSync(process.execPath, [SCRIPT, pasta, '--com-chat', chat, '--json'], { encoding: 'utf8' }).stdout);
+    assert.equal(json.agentes.length, 2);
+    assert.deepEqual(json.chat['claude-haiku-5-5'], { input_tokens: 9, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 });
+    const textoSaida = spawnSync(process.execPath, [SCRIPT, pasta, '--com-chat', chat], { encoding: 'utf8' }).stdout;
+    assert.match(textoSaida, /\nchat claude-opus-5-5  gasto: input 6, cache_creation 50, cache_read 1100, output 10\n/);
+    const semArquivo = spawnSync(process.execPath, [SCRIPT, pasta, '--com-chat'], { encoding: 'utf8' });
+    assert.equal(semArquivo.status, 2);
+    // sem --com-chat, o --json segue sendo a lista de agentes, como antes
+    assert.ok(Array.isArray(JSON.parse(spawnSync(process.execPath, [SCRIPT, pasta, '--json'], { encoding: 'utf8' }).stdout)));
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
 });

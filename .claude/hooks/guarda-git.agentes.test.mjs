@@ -23,6 +23,8 @@ const NEGA = [
   'mv x .CLAUDE/AGENTS/y.md',
   'rm .claude/agents/qa.md',
   'git checkout main -- .claude/agents/qa.md',
+  'git --shallow-file log checkout main -- .claude/agents/qa.md',
+  'git --attr-source log checkout main -- .claude/agents/qa.md',
   'git restore --source=main .claude/agents/qa.md',
   'git add .claude/agents/qa.md',
   'git commit -m x .claude/agents/qa.md',

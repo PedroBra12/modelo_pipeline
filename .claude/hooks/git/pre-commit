@@ -4,6 +4,11 @@ unset NODE_OPTIONS  # o ambiente do comando não escolhe o que o node carrega de
 # quando o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md (as fontes do desenvolvedor.md), pelos testes do pipeline
 # (D2: o que muda a regra do pipeline tem de passar nos testes dela).
 # Os testes são sempre o node --test sobre .claude/hooks/*.test.mjs: um commit podia trocar o script do package.json.
+# A saída é a curta (14/12): o testes-pipeline.mjs roda o node --test com o reporter-curto.mjs, e na tela ficam o caminho da saída
+# inteira, o que falhou e os totais; o spec e o stderr vão para dois arquivos em $TMPDIR. O código de saída é o do node --test.
+# PIPELINE_TESTES_COMPLETO=1 volta à saída inteira na tela, e o projeto sem os dois arquivos roda o node --test direto. Os dois moram
+# em .claude/hooks/, no gatilho config_pipeline como este hook: a regra contra o package.json (que um commit trocaria por exit 0
+# sem revisor) não vale para eles.
 # O .claude/agents/desenvolvedor.md só se commita no checkout do orquestrador, não num worktree de agente (o topo do repositório dentro
 # de .claude/worktrees/, D8): o agente de código roda num worktree e não muda o texto que o guia. Outro worktree ligado passa.
 # Ligado por: git config core.hooksPath .claude/hooks/git
@@ -25,5 +30,10 @@ if git diff --cached --name-only | grep -qE '^(\.claude/|CLAUDE\.md$|docs/arquit
   unset NODE_TEST_CONTEXT                  # num commit feito de dentro de um teste, o node --test se acharia recursivo e não rodaria nada
   set -- .claude/hooks/*.test.mjs
   [ -e "$1" ] || { echo "Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e não há testes do pipeline em .claude/hooks/*.test.mjs." >&2; exit 1; }
-  node --test "$@" >&2 || { echo "Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e os testes do pipeline (node --test) falharam." >&2; exit 1; }
+  recusa='Commit recusado: o commit toca .claude/, o CLAUDE.md ou o docs/arquitetura.md e os testes do pipeline (node --test) falharam.'
+  if [ -f .claude/hooks/testes-pipeline.mjs ] && [ -f .claude/hooks/reporter-curto.mjs ]; then
+    node .claude/hooks/testes-pipeline.mjs "$@" >&2 || { echo "$recusa" >&2; exit 1; }
+  else
+    node --test "$@" >&2 || { echo "$recusa" >&2; exit 1; }
+  fi
 fi

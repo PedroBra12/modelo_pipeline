@@ -303,6 +303,12 @@ test('validarSessao: o que falta, nome com erro de digitação, dado pessoal e t
   assert.throws(ruim((c) => { c.agentes[0].contexto1 = '12000'; }), /contexto1 e pacote1 são números/);
   assert.throws(ruim((c) => { c.agentes[0].pacote1 = -1; }), /contexto1 e pacote1 são números/);
   assert.throws(ruim((c) => { c.agentes[0].contexto1 = true; }), /contexto1 e pacote1 são números/);
+  // 14/12: o gasto por classe (por agente) e o do chat por modelo são opcionais; o formato errado é recusado
+  const g = { input_tokens: 1, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 };
+  assert.doesNotThrow(ruim((c) => { c.agentes[0].gasto = g; c.sessao.chat = { 'claude-opus-5-5': g }; }));
+  assert.throws(ruim((c) => { c.agentes[0].gasto = { ...g, output_tokens: '4' }; }), /gasto é/);
+  assert.throws(ruim((c) => { c.agentes[0].gasto = 10; }), /gasto é/);
+  assert.throws(ruim((c) => { c.sessao.chat = { 'claude-opus-5-5': { input_tokens: 1 } }; }), /sessao\.chat/);
   assert.throws(ruim((c) => { delete c.agentes[0].modelo; }), /levam modelo e esforco/);
   assert.throws(ruim((c) => { delete c.agentes[0].esforco; }), /levam modelo e esforco/);
   assert.throws(ruim((c) => { c.achados[0].resumo = `${['//', 'lgpd-ignora:'].join(' ')} celular -- dado inventado para o teste`; }), /supressão lgpd-ignora/);

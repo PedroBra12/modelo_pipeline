@@ -154,3 +154,48 @@ test('marca-alterado: anota o código do produto (tela .jsx, .css e .py inclusiv
   assert.equal(relevante(raiz, join(raiz, 'docs', 'ddl-v2.sql')), null);
   assert.equal(relevante(raiz, join(raiz, '.claude', 'hooks', 'portao.mjs')), null);
 });
+
+/** Projeto com um script de portão próprio (o comando em `node -e`). */
+function projetoComScript(codigo) {
+  const raiz = projeto({ alterados: 'src/x.ts\n' });
+  writeFileSync(join(raiz, 'package.json'), JSON.stringify({ scripts: { 'checar:rapido': `node -e "${codigo}"` } }));
+  return raiz;
+}
+
+test('vermelho com saída longa: mostra as 60 últimas linhas e diz quantas cortou (14/12)', () => {
+  const raiz = projetoComScript("for (let i = 1; i <= 100; i++) console.log('linha ' + i); process.exit(1)");
+  try {
+    const r = rodar(raiz);
+    assert.equal(r.decision, 'block');
+    assert.match(r.reason, /\(… 40 linhas anteriores cortadas; rode `npm run checar:rapido` para ver tudo\)/);
+    assert.match(r.reason, /linha 100/);
+    assert.doesNotMatch(r.reason, /linha 40\n/);
+    assert.match(r.reason, /linha 41\n/);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
+});
+
+test('vermelho curto: sem a linha de corte', () => {
+  const raiz = projetoComScript("console.log('uma linha'); process.exit(1)");
+  try {
+    assert.doesNotMatch(rodar(raiz).reason, /cortadas/);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
+});
+
+test('o portão que estoura o tempo diz que foi tempo esgotado, não falha de teste (14/12)', () => {
+  const raiz = projetoComScript("setTimeout(() => {}, 4000)");
+  try {
+    const r = spawnSync(process.execPath, [PORTAO], {
+      input: '{}', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: raiz, PIPELINE_PORTAO_TIMEOUT_MS: '1500' }, timeout: 60_000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const saida = JSON.parse(r.stdout);
+    assert.equal(saida.decision, 'block');
+    assert.match(saida.reason, /passou de 1\.5 s e foi interrompido: tempo esgotado, não falha de teste/);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
+});

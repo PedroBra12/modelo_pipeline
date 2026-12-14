@@ -24,7 +24,7 @@ try {
 
 const PROJETO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROGRAMAS = new Set(['git', 'gh', 'glab', 'npm']);
-const GIT_OPCOES_COM_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
+const GIT_OPCOES_COM_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--shallow-file', '--attr-source']); // as que levam o valor separado no git 2.56 (o --shallow-file e o --attr-source faltavam: o valor virava o subcomando, 14/12)
 const GIT_LUGAR = /^(-C|--git-dir|--work-tree)(=|$)/; // trocam o repositório do comando
 const GIT_PROIBIDOS = new Set(['send-pack', 'send-email', 'subtree', 'credential', 'credential-manager', 'credential-manager-core']); // saem sem o pre-push, ou mostram o token
 const GIT_REMOTE_PROIBIDOS = new Set(['add', 'set-url', 'rename']);
@@ -55,7 +55,16 @@ const AMBIENTE = /(^|\W)(GIT|GH)_\w*\s*\+?=/i; // GIT_DIR, GIT_CONFIG_*, GH_REPO
 const NOME_DE_AMBIENTE = /\b(?:GIT_CONFIG\w*|NODE_OPTIONS)\b/i;
 const NOME_DE_ARQUIVO = /\.git[\\/](?:config|hooks)\b|config\.worktree/i;
 const NOME_DO_HOOKSPATH = /hookspath/i;
-const menciona = (texto) => NOME_DE_AMBIENTE.test(texto) || NOME_DE_ARQUIVO.test(texto) || NOME_DO_HOOKSPATH.test(texto);
+// A guarda lê o texto, não roda o shell (14/12): a palavra que o shell transforma (expansão, crase, barra, aspa colada no meio) não decide nada.
+// No git, o subcomando, a opção e o valor do -c assim negam (`palavraTransforma`); o valor inteiro entre aspas (--format="%h %s", -m "...")
+// é a aspa de fora, e fica. A junção (`juntarPalavra`, `juntarTexto`) tira o que o shell junta ou expande no meio de uma palavra e serve SÓ
+// para negar mais (achar um nome proibido); a exceção por igualdade (o core.hooksPath do projeto, o origin) compara o texto cru.
+const SHELL_NO_MEIO = /\$\{[^}]*\}|\$\([^)]*\)|\$?''|\$?""|[\\\x60]/g;
+const juntarPalavra = (t) => (t.length > 2 ? t.replace(SHELL_NO_MEIO, '') : t);
+const juntarTexto = (t) => t.replace(/\$\{[^}]*\}|\$\([^)]*\)/g, '').replace(/(?<=\S)\$?(?:''|"")|\$?(?:''|"")(?=\S)/g, '').replace(/[\\\x60](?!\n)/g, '');
+const palavraTransforma = (t) => /[$\x60\\'"]/.test(semAspas(t).replace(/=?(?:""|'')$/, '')); // a aspa que embrulha a palavra inteira é de fora
+const mencionaCru = (texto) => NOME_DE_AMBIENTE.test(texto) || NOME_DE_ARQUIVO.test(texto) || NOME_DO_HOOKSPATH.test(texto);
+const menciona = (texto) => mencionaCru(texto) || mencionaCru(juntarTexto(texto)); // o cru pega o .git\config do Windows; o juntado, o nome partido
 // D8.7 e D11: com agent_id (o subagente), a pasta de agentes, o pipeline.json, os settings*.json e `.claude/estado/` entram na mesma regra invertida: toda menção fora de um segmento que só lê nega.
 // `.claude/agents` sem diferença de caixa, com `./`, `//` ou `\` no meio; e, com `.claude` em outro ponto do comando (cd .claude, -C .claude),
 // o `agents` solto como caminho (`agents/x.md`). O `agents/` no meio de outro caminho (apps/agents/) não conta.
@@ -91,6 +100,29 @@ const SO_LE = new Set(['grep', 'rg', 'cat', 'echo', 'printenv', 'select-string',
 const RG_EXECUTA = /(^|\s)--(pre|hostname-bin)/i;
 const SO_TIRA = new Set(['unset', 'remove-item']);
 const GIT_QUE_LE = new Set(['grep', 'log', 'show', 'diff']);
+// O -c que o git de leitura aceita (14/12): log, show, diff, blame e cat-file não rodam hook, então o core.hooksPath não desvia nada
+// neles. Só as chaves que não rodam programa nem trazem configuração de fora; o core.fsmonitor só desligado (com valor, ele roda o
+// programa). O core.pager, o diff.<x>.textconv, o include e o resto seguem negados, e o --config-env também.
+const GIT_LE_COM_C = new Set(['log', 'show', 'diff', 'blame', 'cat-file']);
+const C_DE_LEITURA = /^(core\.(hookspath|multipackindex|attributesfile|quotepath|abbrev)|log\.[a-z]+|color\.[a-z.]+|blame\.[a-z]+|i18n\.[a-z]+|diff\.(renames|noprefix|algorithm|context|mnemonicprefix|relative|suppressblankempty))(=|$)|^core\.fsmonitor=(false|0|no|off)?$/i;
+const semAspas = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
+// Com -c, só estas globais ao lado: uma opção que o git venha a criar com valor separado deslocaria o subcomando (14/12)
+const GLOBAL_AO_LADO_DO_C = (t) => t === '--no-pager' || t === '-P' || t.startsWith('--attr-source=');
+// A expansão do shell (variável, crase, glob, chave, til) pode virar várias palavras e deslocar o subcomando: com -c, nenhuma nas globais nem no subcomando (14/12)
+const EXPANDE = /[$\x60*?[{~]/;
+/** As opções globais só trazem -c de leitura (ou nenhum -c), sem --config-env, num subcomando que lê; com -c, nenhuma outra global fora de GLOBAL_AO_LADO_DO_C. */
+function cSoDeLeitura(globais, sub) {
+  const temC = globais.includes('-c');
+  if (temC && (EXPANDE.test(sub ?? '') || globais.some((t) => EXPANDE.test(t)))) return false;
+  for (let k = 0; k < globais.length; k++) {
+    if (globais[k].startsWith('--config-env')) return false;
+    if (globais[k] === '-c') {
+      if (!(GIT_LE_COM_C.has(sub) && C_DE_LEITURA.test(semAspas(globais[k + 1] ?? '')))) return false;
+      k++;
+    } else if (temC && !GLOBAL_AO_LADO_DO_C(globais[k])) return false;
+  }
+  return true;
+}
 const SEGMENTO_DO_AMBIENTE = /\r?\n|&&|\|\||[;|]|(?<![>&<])&(?![>&])/;
 const UNIDADE_DO_AMBIENTE = /\r?\n|&&|\|\||;|(?<![>&<])&(?![>&])/;
 // xargs grep/rg só lê; qualquer outro xargs executa o que recebe e fica na lista dos shells
@@ -129,10 +161,12 @@ function partesDoGit(segmento) {
 }
 // o git aceita o prefixo de uma opção longa (--ext-d é --ext-diff)
 const prefixoDe = (token, opcao) => token.startsWith('--') && token.length > 2 && opcao.startsWith(token.slice(2).split('=')[0]);
-/** git grep|log|show|diff que só lê: sem configuração por -c nem --config-env, sem programa (--ext-diff, -O) e sem gravar (--output). */
+/** git grep|log|show|diff|blame|cat-file que só lê: só o -c de leitura (`cSoDeLeitura`), sem programa (--ext-diff, -O, --textconv) e sem gravar (--output). */
 function gitSoLe(segmento) {
   const { globais, sub, depois } = partesDoGit(segmento);
-  if (!GIT_QUE_LE.has(sub) || globais.some((t) => t === '-c' || t.startsWith('--config-env'))) return false;
+  if (!(GIT_QUE_LE.has(sub) || GIT_LE_COM_C.has(sub)) || !cSoDeLeitura(globais, sub)) return false;
+  if (palavraTransforma(sub) || globais.some(palavraTransforma) || depois.some((t) => t.startsWith('-') && palavraTransforma(t))) return false;
+  if (sub === 'cat-file' && depois.some((t) => prefixoDe(t, 'textconv') || prefixoDe(t, 'filters'))) return false;
   return !depois.some((t) => /^-O/.test(t) || prefixoDe(t, 'ext-diff') || prefixoDe(t, 'open-files-in-pager') || prefixoDe(t, 'output') || /^--output/.test(t));
 }
 const gravaEmArquivo = (unidade) => {
@@ -210,16 +244,23 @@ function motivoDoPush(args) {
 function analisarGit(resto, repo) {
   let j = 0;
   let trocaLugar = false;
+  let pulaConferencia = false;
   while (j < resto.length && resto[j].startsWith('-')) {
     const t = resto[j];
     const valor = /^(-c|--config-env)$/.test(t) ? (resto[j + 1] ?? '') : t.startsWith('--config-env=') ? t.slice(13) : null;
-    if (valor !== null && PULA_CONFERENCIA.test(valor)) return nega('git -c core.hooksPath');
-    if (valor !== null && DESVIA_REMOTO.test(valor)) return nega('git -c do remoto, de apelido ou de include');
+    if (palavraTransforma(t) || (valor !== null && palavraTransforma(valor))) return nega('git com expansão, crase, barra ou aspa no meio de uma opção global ou do valor do -c (escreva-a literal)');
+    pulaConferencia ||= valor !== null && PULA_CONFERENCIA.test(juntarPalavra(valor));
+    if (valor !== null && DESVIA_REMOTO.test(juntarPalavra(valor))) return nega('git -c do remoto, de apelido ou de include');
     trocaLugar ||= GIT_LUGAR.test(t);
     j += GIT_OPCOES_COM_VALOR.has(t) ? 2 : 1;
   }
   const sub = resto[j];
   const args = resto.slice(j + 1);
+  // o -c core.hooksPath só passa no git que lê, com todo -c de leitura (14/12); o push, o commit e o resto seguem negados
+  const leituraComC = sub !== undefined && cSoDeLeitura(resto.slice(0, j), sub) && !(sub === 'cat-file' && args.some((t) => prefixoDe(t, 'textconv') || prefixoDe(t, 'filters')));
+  if (pulaConferencia && !leituraComC) return nega('git -c core.hooksPath');
+  if (sub !== undefined && palavraTransforma(sub)) return nega('git com o subcomando numa variável, expansão, crase, barra ou aspa no meio (a guarda não sabe o que roda; escreva-o literal)');
+  if (args.some((t) => t.startsWith('-') && palavraTransforma(t))) return nega('git com expansão, crase, barra ou aspa no meio de uma opção (escreva-a literal; o valor inteiro entre aspas pode)');
   if (sub !== undefined && GIT_PROIBIDOS.has(sub)) return nega(`git ${sub}`);
   if (sub === 'push') {
     const motivo = motivoDoPush(args) ?? (trocaLugar ? 'git push em outra pasta (-C, --git-dir, --work-tree)' : null);
@@ -233,10 +274,10 @@ function analisarGit(resto, repo) {
       ['get', 'list'].includes(posicionais[0] ?? '') ||
       (posicionais.length === 1 && !args.some((t) => CONFIG_ESCRITA.test(t)));
     const oDoProjeto = args.at(-1) === '.claude/hooks/git' && !args.some((t) => CONFIG_ESCRITA.test(t));
-    if (args.some((t) => PULA_CONFERENCIA.test(t)) && !leitura && !oDoProjeto) return nega('git config core.hooksPath');
+    if (args.some((t) => PULA_CONFERENCIA.test(juntarPalavra(t))) && !leitura && !oDoProjeto) return nega('git config core.hooksPath');
     const secao = args.findIndex((t) => /^--(remove|rename)-section$/.test(t));
     if (secao !== -1 && /^core(\.|$)/i.test(args[secao + 1] ?? '')) return nega('git config: apagar ou renomear a seção core (leva o core.hooksPath)');
-    if (args.some((t) => DESVIA_REMOTO.test(t)) && !leitura) return nega('git config do remoto, de apelido ou de include');
+    if (args.some((t) => DESVIA_REMOTO.test(juntarPalavra(t))) && !leitura) return nega('git config do remoto, de apelido ou de include');
     return nada;
   }
   if (sub === 'commit' && args.some((t) => /^--no-veri/.test(t) || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))) {
