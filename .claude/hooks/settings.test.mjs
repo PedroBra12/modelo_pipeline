@@ -62,10 +62,10 @@ test('todo hook do settings.json aponta para um script que existe, e o PostToolU
   assert.ok(comandos.some((c) => c.includes('/hooks/portao.mjs')), 'falta o portao');
 });
 
-test('toda sessão abre como o agente orquestrador, em xhigh (D3), e o esforço é o do nível orquestracao do pipeline.json', () => {
+test('toda sessão abre como o agente orquestrador, em medium (D3, D14), e o esforço é o do nível orquestracao do pipeline.json', () => {
   assert.equal(SETTINGS.agent, 'orquestrador');
   assert.equal(SETTINGS.effortLevel, ORQUESTRADOR.effort);
-  assert.equal(SETTINGS.effortLevel, 'xhigh');
+  assert.equal(SETTINGS.effortLevel, 'medium');
   assert.equal(SETTINGS.model, ORQUESTRADOR.model, 'o model do projeto vence o do usuário (que pode ser haiku)');
   assert.equal(SETTINGS.model, 'opus');
   assert.ok(existsSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'agents', `${SETTINGS.agent}.md`)), 'o agente existe em .claude/agents');

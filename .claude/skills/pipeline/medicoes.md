@@ -8,6 +8,8 @@ Três perguntas de custo que só se respondem gastando tokens. Cada uma tem um p
 
 ## 1. O esforço dos revisores `opus`: `high` contra `medium`
 
+**Decidido sem medir (14/12, D14):** o usuário pôs todo `opus` em `medium`. O protocolo fica para o caminho inverso: medir se o `high` acha o que o `medium` perde, antes de subir algum revisor.
+
 Os revisores são cerca de 24% do custo de uma sessão grande. Pelo guia de migração, o Opus 5.5 em `medium` supera o Opus 5 em `high` em código.
 
 - **Quando:** no próximo checkpoint (`plano.md`) ou rodada de revisão com o `revisor-seguranca`.

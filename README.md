@@ -22,7 +22,7 @@ Toda alteração no repositório passa pelas mesmas etapas, na mesma ordem:
 | [`.claude/agents/`](.claude/agents/orquestrador.md) | Agentes fixos com papel, ferramentas, modelo e esforço travados |
 | [`.claude/hooks/AGENTS.md`](.claude/hooks/AGENTS.md) | Guardas, portões e scripts do pipeline (Node 24 + Git, sem pacotes externos) |
 | [`.claude/pipeline.json`](.claude/pipeline.json) | A configuração que os hooks leem: `repositorio`, `portaoRapido`, `pastasDeTrabalho`, e o par (modelo e esforço) de cada agente e nível, os gatilhos de revisão e a regra do ajuste |
-| [`.claude/settings.json`](.claude/settings.json) | Abre toda sessão como o `orquestrador` em `opus` e `xhigh` (D3), e liga os hooks do Claude Code (`PreToolUse`, `PostToolUse`, `Stop`) |
+| [`.claude/settings.json`](.claude/settings.json) | Abre toda sessão como o `orquestrador` em `opus` e `medium` (D3, D14), e liga os hooks do Claude Code (`PreToolUse`, `PostToolUse`, `Stop`) |
 | [`docs/pipeline/sessoes/`](docs/pipeline/sessoes/MODELO.md) | A autoanálise de cada sessão (`MODELO.md` é o formato); os ajustes ficam em `docs/pipeline/ajustes/` |
 | [`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md), [`PRODUCT.md`](PRODUCT.md), [`docs/`](docs/arquitetura.md) | Modelos de documentação e regras do projeto com marcadores `<...>` para preencher. [`docs/decisoes.md`](docs/decisoes.md) já traz D1 (o pipeline), D2 (o autoajuste) e D3 (a regra do par) |
 
@@ -115,7 +115,7 @@ O registro não leva dado pessoal (o script recusa o que o `confere-lgpd` achari
 
 Não entram na conta:
 - a sessão marcada `baseline` (só comparação);
-- a sessão orquestrada fora de `opus xhigh` (D3): as escolhas dela foram de outro modelo, e o relatório a lista à parte.
+- a sessão orquestrada fora do par de `niveis.orquestracao` (`opus medium`, D3 e D14): as escolhas dela foram de outro modelo, e o relatório a lista à parte.
 
 **3. Para menos: sozinho.** Um revisor desce **um degrau de esforço, dentro do mesmo modelo**, quando a `janela` (3 sessões) se completa limpa. A escada é `sonnet:low → sonnet:medium → sonnet:high` e `opus:medium → opus:high → opus:xhigh`: o ajuste nunca troca o modelo, que vem do papel (D3). Limpa quer dizer:
 - ele rodou no par atual, com código no diff;
@@ -180,7 +180,7 @@ Risco aceito: o ciclo de subir e descer entre sessões. Cada degrau para baixo p
 
 ### 2. Abrir o terminal com o agente Orquestrador (e criar alias)
 
-O [`.claude/settings.json`](.claude/settings.json) já abre toda sessão do projeto como o [`orquestrador`](.claude/agents/orquestrador.md), em `opus` e `xhigh`: basta `claude`. Se você trocar o modelo ou o esforço no meio da sessão (`/model`, `/effort`), a `guarda-agentes` nega delegar até você voltar.
+O [`.claude/settings.json`](.claude/settings.json) já abre toda sessão do projeto como o [`orquestrador`](.claude/agents/orquestrador.md), em `opus` e `medium` (D14): basta `claude`. Se você trocar o modelo ou o esforço no meio da sessão (`/model`, `/effort`), a `guarda-agentes` nega delegar até você voltar.
 
 Para rodar em modo `bypassPermissions` (as guardas de `PreToolUse` continuam ativas: bloqueiam o que é proibido e pedem confirmação para `push`, escrita em PR e subagente `opus`):
 

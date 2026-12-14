@@ -1,7 +1,7 @@
 # .claude/hooks
 
 Faz:          os hooks do pipeline: os do Claude Code, ligados em `.claude/settings.json` (que também abre toda sessão como o
-              agente `orquestrador`, com `model: opus` e `effortLevel: xhigh`, D3, e leva o `env` gerado, D11), e os do git, em `git/`.
+              agente `orquestrador`, com `model: opus` e `effortLevel: medium`, D3 e D14, e leva o `env` gerado, D11), e os do git, em `git/`.
               A configuração do projeto mora num lugar só, `.claude/pipeline.json`, lido por `config.mjs` e, nas chaves de par
               (`familias`, `escada`, `comum`, `agentes`, `niveis`) e na chave opcional `neto`, só pelo `papeis.mjs` (D11).
               - `.claude/pipeline.json` (contrato):
@@ -257,9 +257,9 @@ Faz:          os hooks do pipeline: os do Claude Code, ligados em `.claude/setti
                   **Nos testes** a comparação lê o git do ambiente: o hook de ponta a ponta roda com um `GIT_DIR` cujo `main` tem o arquivo igual ao da árvore (`ambienteDaMain` do `teste-apoio.mjs`), e o `guarda-agentes.test.mjs` traz também testes com um repositório git de verdade
                   (`main` com um arquivo e a árvore com outro, sem a ref, só com a `origin/main`, sem o git no `PATH`). Quem controla o ambiente do hook (`GIT_DIR`) controla a referência: o ambiente vem do Claude Code, não do shell do agente.
                 - **O par do chat principal (D3).** Para ele, `decidirOrquestrador(par, p)` compara com o `niveis.orquestracao` do
-                  `pipeline.json`, por `orquestrador(p)` (o par não se repete aqui): esforço conhecido e diferente nega com `/effort xhigh` na
+                  `pipeline.json`, por `orquestrador(p)` (o par não se repete aqui): esforço conhecido e diferente nega com `/effort <esforço do nível>` (hoje `/effort medium`, D14) na
                   mensagem; modelo conhecido sem `opus` nega com `/model opus` (os dois erros vêm numa mensagem só); modelo
-                  ou esforço que não deu para ler pede a confirmação ("confirme que o chat está em opus xhigh, D3").
+                  ou esforço que não deu para ler pede a confirmação ("confirme que o chat está em opus medium", o par do nível, D3).
                   `juntarDecisoes` une isto com a decisão do subagente: o `deny` vence o `ask`, que vence passar, e os
                   motivos do mesmo peso se somam. `parDoChat(entrada, env, lerRegistro)` devolve `{ model, efforts }`: com
                   `effort.level` na entrada só ele vale; sem ele valem todos os que existem, `CLAUDE_EFFORT` e o do
@@ -389,7 +389,7 @@ Faz:          os hooks do pipeline: os do Claude Code, ligados em `.claude/setti
                 no `pipeline.json`, sem dado pessoal pelas regras do `confere-lgpd`, texto de até 600 caracteres) e os
                 ajustes de `docs/pipeline/ajustes/`. Cada sessão leva `sessao.orquestrador` (obrigatório: `model` texto e
                 `effort` texto ou `null`), e a cujo orquestrador não está no par de `niveis.orquestracao` (`orquestrador(p)` do `papeis.mjs`)
-                (o modelo contém `opus` e o esforço é `xhigh`, sem caixa nem espaços nas pontas; D3) fica fora da janela
+                (o modelo contém o do nível `orquestracao`, `opus`, e o esforço é o dele, `medium` desde a D14, sem caixa nem espaços nas pontas; D3) fica fora da janela
                 como a de linha de base: entra só na tabela de "Linha de base e fora da conta", e o relatório diz qual e por quê numa linha (`Fora da conta (orquestrador em haiku:null, D3):
                 <arquivos>`; a que já é de linha de base continua listada só como linha de base). O `papel` `consulta` é o
                 do subagente que só busca ou lê, com o `tipo` de um nível (como o `leve`) e não o nome do agente (`Explore`,
@@ -457,7 +457,7 @@ Como testar:  `node .claude/hooks/testes-pipeline.mjs` (saída curta: a falha e 
                 repetido e a falha fechada. Os casos do chat principal (D3) usam registros JSONL inventados numa pasta
                 temporária: o parser puro, a janela do fim de um arquivo de mais de 4 MB (a única linha do chat no começo,
                 coberta por linhas que não contam), o arquivo que falta, o esforço pela entrada, pela variável e pelo
-                registro (sem `effort.level`, `CLAUDE_EFFORT` em xhigh não cobre um registro em low), o `agent_id` de
+                registro (sem `effort.level`, `CLAUDE_EFFORT` no esforço certo não cobre um registro em low), o `agent_id` de
                 subagente, a linha de outro `type` com `message.model` depois da linha do chat, e o hook de ponta a ponta (todos os que passam pela ferramenta
                 `Agent` mandam um par certo, ou esperam o `ask` e o `deny`).
               - O `config.test.mjs` cobre as chaves que o `config.mjs` lê (`revisao`, `ajuste`, `repositorio`, `portaoRapido`, `pastasDeTrabalho`, `lgpd`) e que o arquivo do projeto tem as dez chaves obrigatórias. As de par (`agentes`, `niveis`, `familias`, `escada`, `comum`) são do `papeis.test.mjs`.
