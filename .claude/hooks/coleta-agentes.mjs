@@ -6,9 +6,12 @@
 // Por agente: agentId, modelo, tokens (a soma das 4 partes do ÚLTIMO `usage`, o `subagent_tokens` da notificação), minutos
 // (último `timestamp` − primeiro, 1 casa), início, fim, pedidos (as mensagens `user` que não são resultado de ferramenta nem a que o Claude Code injeta, a de texto que começa por `<system-reminder>`; mais
 // de uma quer dizer que o agente foi retomado) e a 1ª linha do 1º pedido (100 caracteres). Mais, em campos separados (D8.9):
-// `contexto1` (medido: input + cache_creation + cache_read do 1º `usage`, sem o output; é o prompt de sistema, as ferramentas, o
+// `gasto` (as 4 partes do `usage` somadas por toda a transcrição, cada mensagem uma vez pelo `message.id`: o custo por classe de
+// cobrança, 14/12), `contexto1` (medido: input + cache_creation + cache_read do 1º `usage`, sem o output; é o prompt de sistema, as ferramentas, o
 // `CLAUDE.md` quando entra e o pedido) e `pacote1` (estimado: os tokens dos arquivos de fora do repositório que o 1º pedido cita
-// por caminho absoluto, com a conta da guarda: tamanho ÷ CARACTERES_POR_TOKEN). No fim, o total de agentes e de tokens.
+// por caminho absoluto, com a conta da guarda: tamanho ÷ CARACTERES_POR_TOKEN). No fim, o total de agentes e de tokens e o gasto somado.
+// `--com-chat <transcricao.jsonl>` soma também a transcrição do chat principal (a de ~/.claude/projects/<projeto>/<sessão>.jsonl), separada
+// por modelo: o texto ganha uma linha por modelo e o `--json` vira `{ agentes, chat }`.
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +53,8 @@ export function lerAgente(texto, lerTamanho = tamanhoDoArquivo) {
   let modelo;
   let usage;
   let usage1;
+  const gastoPorMensagem = new Map();
+  let semId = 0;
   let inicio;
   let fim;
   const pedidos = [];
@@ -77,6 +82,8 @@ export function lerAgente(texto, lerTamanho = tamanhoDoArquivo) {
       if (typeof j.message?.usage === 'object' && j.message.usage !== null) {
         usage = j.message.usage;
         usage1 ??= usage;
+        // o gasto por classe: cada mensagem uma vez (as linhas de uma mensagem repetem o mesmo `usage`); sem id, cada linha conta
+        gastoPorMensagem.set(typeof j.message.id === 'string' ? j.message.id : `sem-id-${(semId += 1)}`, usage);
       }
     } else if (j.type === 'user') {
       const pedido = textoDoPedido(j.message);
@@ -88,6 +95,7 @@ export function lerAgente(texto, lerTamanho = tamanhoDoArquivo) {
     agentId,
     modelo: modelo ?? null,
     tokens: usage === undefined ? 0 : PARTES.reduce((s, p) => s + (Number(usage[p]) || 0), 0),
+    gasto: somar([...gastoPorMensagem.values()]),
     minutos: Math.round(((fim - inicio) / 60000) * 10) / 10,
     inicio: new Date(inicio).toISOString(),
     fim: new Date(fim).toISOString(),
@@ -112,6 +120,42 @@ export function coletar(pasta, { desde, lerTamanho } = {}) {
   return agentes.sort((x, y) => x.inicio.localeCompare(y.inicio));
 }
 
+/** As 4 partes somadas de uma lista de `usage` (ou de `gasto`). */
+export function somar(usages) {
+  return Object.fromEntries(PARTES.map((p) => [p, usages.reduce((s, u) => s + (Number(u?.[p]) || 0), 0)]));
+}
+
+/**
+ * O gasto do chat principal por modelo, da transcrição da sessão (`<sessão>.jsonl`): cada resposta `assistant` com `usage` conta uma vez
+ * pelo `message.id`, no modelo dela. As linhas de subagente (`isSidechain: true`) ficam de fora: são dos agentes, que o `coletar` já conta.
+ */
+export function lerChat(texto) {
+  const porMensagem = new Map();
+  let semId = 0;
+  for (const linha of texto.split(/\r?\n/)) {
+    if (linha.trim() === '') continue;
+    let j;
+    try {
+      j = JSON.parse(linha);
+    } catch {
+      continue;
+    }
+    if (j?.type !== 'assistant' || j.isSidechain === true) continue;
+    const usage = j.message?.usage;
+    const modelo = j.message?.model;
+    if (typeof usage !== 'object' || usage === null || typeof modelo !== 'string' || modelo === '' || modelo.startsWith('<')) continue;
+    porMensagem.set(typeof j.message.id === 'string' ? j.message.id : `sem-id-${(semId += 1)}`, { modelo, usage });
+  }
+  const porModelo = {};
+  for (const { modelo, usage } of porMensagem.values()) (porModelo[modelo] ??= []).push(usage);
+  return Object.fromEntries(Object.entries(porModelo).map(([m, us]) => [m, somar(us)]));
+}
+
+const linhaDoGasto = (g) => `input ${g.input_tokens}, cache_creation ${g.cache_creation_input_tokens}, cache_read ${g.cache_read_input_tokens}, output ${g.output_tokens}`;
+
+/** As linhas do chat principal, uma por modelo. */
+export const formatarChat = (chat) => Object.entries(chat).map(([m, g]) => `chat ${m}  gasto: ${linhaDoGasto(g)}`);
+
 export const total = (agentes) => ({ agentes: agentes.length, tokens: agentes.reduce((s, a) => s + a.tokens, 0) });
 
 const ou = (n) => (n === null ? '?' : n);
@@ -123,20 +167,25 @@ export function formatar(agentes) {
     `  ${a.primeiroPedido}`,
   ]);
   const t = total(agentes);
-  return [...linhas, `total: ${t.agentes} agentes, ${t.tokens} tokens`].join('\n');
+  return [...linhas, `total: ${t.agentes} agentes, ${t.tokens} tokens`, `gasto dos agentes: ${linhaDoGasto(somar(agentes.map((a) => a.gasto ?? {})))}`].join('\n');
 }
 
 function principal(argv) {
-  const o = { pasta: undefined, desde: undefined, json: false };
+  const o = { pasta: undefined, desde: undefined, json: false, chat: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--desde') o.desde = argv[++i];
+    else if (argv[i] === '--com-chat') o.chat = argv[++i];
     else if (o.pasta === undefined && !argv[i].startsWith('--')) o.pasta = argv[i];
     else throw new Error(`argumento inesperado: ${argv[i]}`);
   }
-  if (o.pasta === undefined || (argv.includes('--desde') && o.desde === undefined)) throw new Error('uso: node .claude/hooks/coleta-agentes.mjs <pasta> [--desde <ISO>] [--json]');
+  if (o.pasta === undefined || (argv.includes('--desde') && o.desde === undefined) || (argv.includes('--com-chat') && o.chat === undefined)) {
+    throw new Error('uso: node .claude/hooks/coleta-agentes.mjs <pasta> [--desde <ISO>] [--com-chat <transcricao.jsonl>] [--json]');
+  }
   const agentes = coletar(o.pasta, { desde: o.desde });
-  process.stdout.write(`${o.json ? JSON.stringify(agentes, null, 2) : formatar(agentes)}\n`);
+  const chat = o.chat === undefined ? undefined : lerChat(readFileSync(o.chat, 'utf8'));
+  if (o.json) process.stdout.write(`${JSON.stringify(chat === undefined ? agentes : { agentes, chat }, null, 2)}\n`);
+  else process.stdout.write(`${[formatar(agentes), ...(chat === undefined ? [] : formatarChat(chat))].join('\n')}\n`);
 }
 
 // realpath dos dois lados: no macOS o /tmp é /private/tmp, e o import.meta.url vem resolvido

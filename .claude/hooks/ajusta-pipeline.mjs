@@ -80,6 +80,10 @@ const numeroOuNulo = (v) => v === null || v === undefined || (typeof v === 'numb
  * escapou_de, visto_por, gatilho_falso, adiar) tem de existir no pipeline.json (erro de digitação não passa), e o bloco
  * passa pelas regras do confere-lgpd (sem dado pessoal nem supressão) e pelo limite de tamanho do texto. `unico` não se grava: é o achado sem `visto_por`.
  */
+/** O gasto por classe de cobrança (o `coleta-agentes.mjs`, 14/12): as 4 partes, números maiores ou iguais a 0. */
+const gastoValido = (g) => typeof g === 'object' && g !== null
+  && ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].every((p) => Number.isFinite(g[p]) && g[p] >= 0);
+
 export function validarSessao(dados, nome, cfg) {
   const falta = (m) => { throw new Error(`${nome}: ${m}`); };
   const s = dados?.sessao;
@@ -96,6 +100,7 @@ export function validarSessao(dados, nome, cfg) {
     if (![a.tokens, a.minutos, a.rodadas].every(numeroOuNulo)) falta(`agentes[] ${a.tipo}: tokens, minutos e rodadas são números`);
     if (a.agente !== undefined && typeof a.agente !== 'string') falta(`agentes[] ${a.tipo}: agente (o subagent_type) é texto`);
     if (![a.contexto1, a.pacote1].every(numeroOuNulo)) falta(`agentes[] ${a.tipo}: contexto1 e pacote1 são números (ou null)`);
+    if (a.gasto !== undefined && !gastoValido(a.gasto)) falta(`agentes[] ${a.tipo}: gasto é { input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens }, números (14/12)`);
     if (['revisor', 'qa'].includes(a.papel) && (typeof a.modelo !== 'string' || typeof a.esforco !== 'string')) falta(`agentes[] ${a.tipo}: o revisor e o qa levam modelo e esforco (o par em que rodaram)`);
   }
   if (!Array.isArray(dados.achados)) falta('achados tem de ser uma lista');
@@ -108,6 +113,7 @@ export function validarSessao(dados, nome, cfg) {
   for (const campo of ['erros_orquestrador', 'licoes', 'adiar']) if (!Array.isArray(dados[campo] ?? [])) falta(`${campo} tem de ser uma lista`);
   if (dados.gatilho_falso !== undefined && !lista(dados.gatilho_falso)) falta('gatilho_falso tem de ser lista de nomes');
   if (s.baseline !== undefined && typeof s.baseline !== 'boolean') falta('sessao.baseline tem de ser true ou false');
+  if (s.chat !== undefined && (typeof s.chat !== 'object' || s.chat === null || !Object.values(s.chat).every(gastoValido))) falta('sessao.chat é { <modelo>: gasto }, o --com-chat do coleta-agentes (14/12)');
   for (const l of dados.licoes ?? []) if (typeof l !== 'string' || l.length > MAX_TEXTO) falta(`licoes[]: texto de até ${MAX_TEXTO} caracteres`);
   for (const e of dados.erros_orquestrador ?? []) if ([e?.resumo, e?.custo].some((t) => typeof t !== 'string' || t.length > MAX_TEXTO)) falta(`erros_orquestrador[]: resumo e custo são texto de até ${MAX_TEXTO} caracteres`);
   for (const d of dados.adiar ?? []) if (typeof d?.alvo !== 'string' || typeof d.motivo !== 'string' || d.motivo === '') falta('adiar[] precisa de alvo e motivo');
