@@ -44,9 +44,18 @@ if (alterados.length > 0) {
     responder({ systemMessage: `Portão rápido não rodou: ${erro}.` });
   } else if (temScript(nome)) {
     // o nome passou pela validação do config.mjs (só letras, dígitos, "_", ":", "." e "-"); shell só para achar o npm.cmd no Windows
-    const r = spawnSync(`npm run -s ${nome}`, { cwd: raiz, encoding: 'utf8', shell: true, timeout: 170_000 });
+    // o limite vem de PIPELINE_PORTAO_TIMEOUT_MS só para o teste; o padrão é 170 s (o hook tem 180)
+    const limite = Number(process.env.PIPELINE_PORTAO_TIMEOUT_MS) > 0 ? Number(process.env.PIPELINE_PORTAO_TIMEOUT_MS) : 170_000;
+    const r = spawnSync(`npm run -s ${nome}`, { cwd: raiz, encoding: 'utf8', shell: true, timeout: limite });
     const verde = r.error === undefined && r.status === 0;
-    const saida = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`.trim().split('\n').slice(-60).join('\n');
+    // a saída vai cortada às 60 últimas linhas, com o aviso do corte e do tempo esgotado: o agente sabe o que não viu (14/12)
+    const linhas = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? String(r.error) : ''}`.trim().split('\n');
+    const cortadas = Math.max(0, linhas.length - 60);
+    const saida = [
+      ...(r.error?.code === 'ETIMEDOUT' ? [`(o portão passou de ${limite / 1000} s e foi interrompido: tempo esgotado, não falha de teste)`] : []),
+      ...(cortadas > 0 ? [`(… ${cortadas} linhas anteriores cortadas; rode \`npm run ${nome}\` para ver tudo)`] : []),
+      ...linhas.slice(-60),
+    ].join('\n');
 
     if (!verde && continuandoPorHook) {
       responder({ systemMessage: `Portão rápido ainda vermelho (npm run ${nome}). Veja a saída antes de seguir.` });

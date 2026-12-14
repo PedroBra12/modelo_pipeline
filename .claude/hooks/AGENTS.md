@@ -406,7 +406,7 @@ Faz:          os hooks do pipeline: os do Claude Code, ligados em `.claude/setti
               - `marca-alterado.mjs`: PostToolUse em Edit, Write, MultiEdit e NotebookEdit; anota código alterado (a lista única de extensões do `config.mjs`, `.css` e `.py` inclusive) em
                 `.claude/estado/alterados.txt`. Nunca bloqueia.
               - `portao.mjs`: Stop; com código alterado e o script do `portaoRapido` no package.json, roda o portão
-                rápido (`npm run <portaoRapido>`). Vermelho devolve o erro; verde pede a revisão do pipeline uma vez e
+                rápido (`npm run <portaoRapido>`, com 170 s de limite; `PIPELINE_PORTAO_TIMEOUT_MS` o troca, só para o teste). Vermelho devolve o erro com as 60 últimas linhas, a linha `(… N linhas anteriores cortadas; ...)` quando cortou e `(o portão passou de N s ...: tempo esgotado, não falha de teste)` quando estourou o limite (14/12); verde pede a revisão do pipeline uma vez e
                 depois libera (exceto quando `.claude/estado/esforco` é `rapido`, D7: aí o verde já libera de primeira e limpa `alterados.txt`); com `stop_hook_active`, vermelho só avisa. Sem o script, não faz nada; com o
                 `.claude/pipeline.json` ilegível, só avisa. O arquivo vem de `CLAUDE_PROJECT_DIR`.
               - `impeccable.mjs`: launcher preso da skill `impeccable` (D35 (6)). Só aceita os verbos `context` e `detect`, confere a plataforma e o hash do motor em `~/.impeccable/bin/<versão>/`, roda em `sandbox-exec` sem rede e sem acesso a segredos locais, com as quatro chaves `IMPECCABLE_NO_*` ligadas.
