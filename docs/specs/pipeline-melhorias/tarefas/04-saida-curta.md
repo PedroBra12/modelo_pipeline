@@ -1,6 +1,6 @@
 # 04 · saída curta dos testes do pipeline
 
-**Status:** pronta
+**Status:** integrada (eb34bac, 14/12)
 **Bloqueada por:** 03 (mesma pasta)
 **Pasta:** .claude/hooks
 **Gatilhos previstos:** config_pipeline

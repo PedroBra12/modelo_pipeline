@@ -1,6 +1,6 @@
 # 06 · pausa da sessão e protocolos de medição na skill
 
-**Status:** pronta
+**Status:** integrada (57aed90, 14/12)
 **Bloqueada por:** 01, 05
 **Pasta:** .claude/skills/pipeline
 **Gatilhos previstos:** config_pipeline

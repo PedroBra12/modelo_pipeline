@@ -1,6 +1,6 @@
 # 01 · gasto por classe e --com-chat no coleta-agentes
 
-**Status:** pronta
+**Status:** integrada (ad3aae0, 14/12)
 **Bloqueada por:** nenhuma
 **Pasta:** .claude/hooks
 **Gatilhos previstos:** config_pipeline

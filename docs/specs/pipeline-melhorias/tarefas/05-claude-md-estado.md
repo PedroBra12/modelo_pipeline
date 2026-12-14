@@ -1,6 +1,6 @@
 # 05 · CLAUDE.md só com o que vale hoje
 
-**Status:** pronta
+**Status:** integrada (e422e9f, 14/12)
 **Bloqueada por:** nenhuma
 **Pasta:** raiz e docs
 **Gatilhos previstos:** config_pipeline (CLAUDE.md)

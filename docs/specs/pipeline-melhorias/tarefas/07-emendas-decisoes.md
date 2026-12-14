@@ -1,6 +1,6 @@
 # 07 · emendas datadas nas decisões
 
-**Status:** pronta
+**Status:** integrada (9e2fa1f, 14/12)
 **Bloqueada por:** 01 a 06
 **Pasta:** docs
 **Gatilhos previstos:** nenhum

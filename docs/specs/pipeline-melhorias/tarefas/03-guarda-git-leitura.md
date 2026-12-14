@@ -1,6 +1,6 @@
 # 03 · -c liberado para git que só lê
 
-**Status:** pronta
+**Status:** integrada (cbe3e38, 14/12)
 **Bloqueada por:** 02 (mesma pasta)
 **Pasta:** .claude/hooks
 **Gatilhos previstos:** config_pipeline

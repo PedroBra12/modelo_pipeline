@@ -1,6 +1,6 @@
 # 02 · marcador de corte e tempo esgotado no portão
 
-**Status:** pronta
+**Status:** integrada (aa22289, 14/12)
 **Bloqueada por:** 01 (mesma pasta)
 **Pasta:** .claude/hooks
 **Gatilhos previstos:** config_pipeline
