@@ -1,8 +1,9 @@
 // Os testes do pipeline com a saída curta (14/12): `node .claude/hooks/testes-pipeline.mjs [--completo] [arquivos...]`. Não é hook; o
 // pre-commit o chama. Na tela, a 1ª linha diz onde ficou a saída inteira, e depois só o que falhou e os totais (o `reporter-curto.mjs`);
 // a saída inteira (o reporter `spec`, uma linha por teste) e o stderr dos filhos vão para dois arquivos em `os.tmpdir()`, e os de mais
-// de 1 dia saem quando uma rodada nova começa. `--completo` (ou `PIPELINE_TESTES_COMPLETO=1`) volta à saída inteira na tela, sem
-// arquivo. Sem arquivos, roda os `.claude/hooks/*.test.mjs`. O código de saída é o do `node --test`, sem tirar nem pôr.
+// de 1 dia saem quando uma rodada nova começa. Na falha, a última linha repete os dois arquivos (a causa pode estar só no do stderr,
+// quando o próprio reporter quebra). `--completo` (ou `PIPELINE_TESTES_COMPLETO=1`) volta à saída inteira na tela, sem arquivo.
+// Sem arquivos, roda os `.claude/hooks/*.test.mjs`. O código de saída é o do `node --test`, sem tirar nem pôr.
 import { spawnSync } from 'node:child_process';
 import { closeSync, openSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,9 +36,8 @@ export function limparAntigos(pasta, agora = new Date()) {
   }
 }
 
-/** Os argumentos do `node --test` que levam o `spec` para `arquivo` e o curto para a tela; com `completo`, nenhum (a saída de hoje). */
-export function reportersDoTeste(arquivo, completo) {
-  if (completo) return [];
+/** Os argumentos do `node --test` que levam o `spec` para `arquivo` e o curto para a tela. */
+export function reportersDoTeste(arquivo) {
   return ['--test-reporter=spec', `--test-reporter-destination=${arquivo}`, `--test-reporter=./${relative(RAIZ, join(HOOKS, 'reporter-curto.mjs')).split('\\').join('/')}`, '--test-reporter-destination=stdout'];
 }
 
@@ -52,11 +52,14 @@ export function rodar(argumentos, { env = process.env, pasta = tmpdir(), agora =
   writeFileSync(inteira, '');
   const fd = openSync(doStderr, 'w');
   escrever(`saída inteira: ${inteira} e ${doStderr}\n`);
+  let codigo = 1;
   try {
-    return spawnSync(process.execPath, ['--test', ...reportersDoTeste(inteira, false), ...arquivos], { cwd: RAIZ, stdio: ['ignore', 'inherit', fd], env }).status ?? 1;
+    codigo = spawnSync(process.execPath, ['--test', ...reportersDoTeste(inteira), ...arquivos], { cwd: RAIZ, stdio: ['ignore', 'inherit', fd], env }).status ?? 1;
   } finally {
     closeSync(fd);
   }
+  if (codigo !== 0) escrever(`(falhou: a saída inteira está em ${inteira} e o stderr dos arquivos de teste em ${doStderr})\n`);
+  return codigo;
 }
 
 const chamadoDireto = () => {
@@ -66,8 +69,4 @@ const chamadoDireto = () => {
     return false;
   }
 };
-// `--limpar`: só apaga os arquivos de rodada de mais de 1 dia (o pre-commit o chama antes do node --test dele)
-if (chamadoDireto()) {
-  if (process.argv[2] === '--limpar') limparAntigos(tmpdir());
-  else process.exit(rodar(process.argv.slice(2)));
-}
+if (chamadoDireto()) process.exit(rodar(process.argv.slice(2)));

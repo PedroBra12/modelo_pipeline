@@ -512,6 +512,16 @@ const ajustes = {
       'git -c core.hooksPath=/dev/null cat-file --filters HEAD:a.txt',
       'git -c core.hooksPath=/dev/null -c include.path=/tmp/x log',
       'git --config-env=core.hooksPath=VAR log',
+      // a opção global com valor separado que a guarda não conhecia deslocava o subcomando (revisor-seguranca, 14/12)
+      'git -c core.hooksPath=/dev/null --shallow-file log commit -m x',
+      'git -c core.hooksPath=/dev/null --attr-source log commit -m x',
+      'git -c core.hooksPath=/dev/null --shallow-file=x log',
+      // e a que o git ainda vai criar: com -c, só -c, --no-pager, -P e --attr-source= entre as globais
+      'git -c core.hooksPath=/dev/null --opcao-futura log commit -m x',
+      'git -c core.hooksPath=/dev/null -C . log',
+      // o core.fsmonitor sem = é ligado
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor log',
+      'git -c core.hooksPath=/dev/null -c core.fsmonitor=true log',
     ],
     libera: [
       'git -c core.hooksPath=/dev/null log --oneline -3',
@@ -671,6 +681,13 @@ function comConfig(config, fn) {
     escreverConfig(PROJETO, CONFIG_PADRAO);
   }
 }
+
+test('a opção global com valor separado (--shallow-file, --attr-source) não esconde o push: ele pede a confirmação, e o forçado segue negado (14/12)', () => {
+  for (const c of ['git --shallow-file status push origin pr/x', 'git --attr-source status push origin pr/x', 'git --shallow-file x push origin pr/x']) {
+    assert.equal(decisao(c, PROJETO).decisao, 'ask', c);
+  }
+  for (const c of ['git --shallow-file status push --force origin pr/x', 'git --attr-source x push -f']) assert.equal(decisao(c, PROJETO).decisao, 'deny', c);
+});
 
 const SOBE = [
   'git push origin pr/x',

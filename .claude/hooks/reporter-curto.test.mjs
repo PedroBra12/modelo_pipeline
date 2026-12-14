@@ -27,7 +27,7 @@ const coletar = async (lista) => {
 };
 const resumo = { counts: { tests: 3, passed: 2, failed: 1, skipped: 0, cancelled: 0 }, duration_ms: 1500 };
 const rodarTeste = (pasta, alvo, completo = false) =>
-  spawnSync(process.execPath, ['--test', ...reportersDoTeste(join(pasta, 'spec.log'), completo), alvo], { cwd: RAIZ, encoding: 'utf8', env: AMBIENTE });
+  spawnSync(process.execPath, ['--test', ...(completo ? [] : reportersDoTeste(join(pasta, 'spec.log'))), alvo], { cwd: RAIZ, encoding: 'utf8', env: AMBIENTE });
 
 test('o reporter mostra só a falha com o erro, o arquivo e a linha, e os totais; o pai que só falhou pelo filho e o filho cancelado somem', async () => {
   const saida = await coletar([
@@ -54,12 +54,11 @@ test('a falha mostra o 1º quadro da pilha que é do repositório, não o do nod
   assert.match(saida, /✗ cai \(\/r\/a\.test\.mjs:3\) em \/r\/a\.test\.mjs:9:5/);
 });
 
-test('o --completo sai dos argumentos (e a variável o liga) e desliga os reporters; o nome da rodada', () => {
+test('o --completo sai dos argumentos (e a variável o liga); os reporters; o nome da rodada', () => {
   assert.deepEqual(lerCompleto(['--completo', 'a'], {}), { completo: true, resto: ['a'] });
   assert.deepEqual(lerCompleto(['a'], { PIPELINE_TESTES_COMPLETO: '1' }), { completo: true, resto: ['a'] });
   assert.deepEqual(lerCompleto(['a'], {}), { completo: false, resto: ['a'] });
-  assert.deepEqual(reportersDoTeste('/t/x.log', true), []);
-  assert.equal(reportersDoTeste('/t/x.log', false).length, 4);
+  assert.equal(reportersDoTeste('/t/x.log').length, 4);
   assert.equal(nomeDaSaida(42, new Date('2026-12-14T10:00:00Z')), 'pipeline-testes-42-20261214T100000000Z');
 });
 
@@ -168,6 +167,8 @@ test('testes-pipeline.mjs: a 1ª linha diz os arquivos, o código de saída é o
     const ruim = spawnSync(process.execPath, [SCRIPT, verde, vermelho], { encoding: 'utf8', env });
     assert.equal(ruim.status, 1);
     assert.match(ruim.stdout, /✗ b .*\n {4}QUEBROU/);
+    assert.match(ruim.stdout, /\(falhou: a saída inteira está em .*pipeline-testes-.*\.log e o stderr dos arquivos de teste em .*-stderr\.log\)\n$/);
+    assert.doesNotMatch(ok.stdout, /falhou:/);
     const antes = readdirSync(pasta).length;
     const completo = spawnSync(process.execPath, [SCRIPT, '--completo', verde], { encoding: 'utf8', env });
     assert.equal(completo.status, 0);

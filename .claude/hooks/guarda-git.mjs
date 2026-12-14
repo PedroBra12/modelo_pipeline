@@ -24,7 +24,7 @@ try {
 
 const PROJETO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PROGRAMAS = new Set(['git', 'gh', 'glab', 'npm']);
-const GIT_OPCOES_COM_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
+const GIT_OPCOES_COM_VALOR = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--shallow-file', '--attr-source']); // as que levam o valor separado no git 2.56 (o --shallow-file e o --attr-source faltavam: o valor virava o subcomando, 14/12)
 const GIT_LUGAR = /^(-C|--git-dir|--work-tree)(=|$)/; // trocam o repositório do comando
 const GIT_PROIBIDOS = new Set(['send-pack', 'send-email', 'subtree', 'credential', 'credential-manager', 'credential-manager-core']); // saem sem o pre-push, ou mostram o token
 const GIT_REMOTE_PROIBIDOS = new Set(['add', 'set-url', 'rename']);
@@ -95,13 +95,19 @@ const GIT_QUE_LE = new Set(['grep', 'log', 'show', 'diff']);
 // neles. Só as chaves que não rodam programa nem trazem configuração de fora; o core.fsmonitor só desligado (com valor, ele roda o
 // programa). O core.pager, o diff.<x>.textconv, o include e o resto seguem negados, e o --config-env também.
 const GIT_LE_COM_C = new Set(['log', 'show', 'diff', 'blame', 'cat-file']);
-const C_DE_LEITURA = /^(core\.(hookspath|multipackindex|attributesfile|quotepath|abbrev)|log\.[a-z]+|color\.[a-z.]+|blame\.[a-z]+|i18n\.[a-z]+|diff\.(renames|noprefix|algorithm|context|mnemonicprefix|relative|suppressblankempty))(=|$)|^core\.fsmonitor(=(false|0|no|off)?)?$/i;
+const C_DE_LEITURA = /^(core\.(hookspath|multipackindex|attributesfile|quotepath|abbrev)|log\.[a-z]+|color\.[a-z.]+|blame\.[a-z]+|i18n\.[a-z]+|diff\.(renames|noprefix|algorithm|context|mnemonicprefix|relative|suppressblankempty))(=|$)|^core\.fsmonitor=(false|0|no|off)?$/i;
 const semAspas = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
-/** As opções globais só trazem -c de leitura (ou nenhum -c), sem --config-env, num subcomando que lê. */
+// Com -c, só estas globais ao lado: uma opção que o git venha a criar com valor separado deslocaria o subcomando (14/12)
+const GLOBAL_AO_LADO_DO_C = (t) => t === '--no-pager' || t === '-P' || t.startsWith('--attr-source=');
+/** As opções globais só trazem -c de leitura (ou nenhum -c), sem --config-env, num subcomando que lê; com -c, nenhuma outra global fora de GLOBAL_AO_LADO_DO_C. */
 function cSoDeLeitura(globais, sub) {
+  const temC = globais.includes('-c');
   for (let k = 0; k < globais.length; k++) {
     if (globais[k].startsWith('--config-env')) return false;
-    if (globais[k] === '-c' && !(GIT_LE_COM_C.has(sub) && C_DE_LEITURA.test(semAspas(globais[k + 1] ?? '')))) return false;
+    if (globais[k] === '-c') {
+      if (!(GIT_LE_COM_C.has(sub) && C_DE_LEITURA.test(semAspas(globais[k + 1] ?? '')))) return false;
+      k++;
+    } else if (temC && !GLOBAL_AO_LADO_DO_C(globais[k])) return false;
   }
   return true;
 }

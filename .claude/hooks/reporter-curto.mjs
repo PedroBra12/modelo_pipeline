@@ -30,7 +30,7 @@ function quadroDoRepositorio(erro) {
 }
 
 /** A falha é do arquivo inteiro (quebrou ao subir ou saiu sem fechar): o texto dele vem no stderr, não no erro. */
-export function ehDoArquivo(data) {
+function ehDoArquivo(data) {
   const nome = texto(campo(data, 'name'));
   return (nome !== undefined && nome === texto(campo(data, 'file'))) || texto(campo(campo(campo(data, 'details'), 'error'), 'message')) === 'test failed';
 }
